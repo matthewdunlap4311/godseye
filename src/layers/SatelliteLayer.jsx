@@ -6,14 +6,17 @@ import { API_URLS, POLL_INTERVALS } from '../constants/dataSources';
 import { getSatelliteLiveView, getSatellitePriorityScore } from '../constants/satelliteLiveViews';
 import { isSharedCacheFresh } from '../services/sharedRuntimeCache';
 import { readLayerCache, writeLayerCache } from '../utils/layerCache';
-import { fetchJsonWithPolicy } from '../utils/network';
+import { fetchJsonWithPolicy, fetchTextWithPolicy } from '../utils/network';
+import { parseOmmCsv, normalizeOmmRecord, CELESTRAK_CACHE_TTL_MS } from '../services/celestrak';
+import { hydrateOmmRecords, tleToSatrec } from '../services/satellitePropagate';
 
 const PAGE_SIZE = 100;
-const MAX_FETCH_PAGES = 120; // up to ~12,000 records from fallback API
+const MAX_FETCH_PAGES = 120; // up to ~12,000 records from fallback TLE API
 const PAGE_FETCH_CONCURRENCY = 6;
 const MAX_RENDERED_SATELLITES = 12000;
-const SATELLITE_CACHE_KEY = 'satellite-tle-records-v2';
-const SATELLITE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const SATELLITE_CACHE_KEY = 'satellite-omm-records-v1';
+const SATELLITE_TLE_CACHE_KEY = 'satellite-tle-records-v2';
+const SATELLITE_CACHE_TTL_MS = CELESTRAK_CACHE_TTL_MS;
 
 const FALLBACK_TLE = `ISS (ZARYA)
 1 25544U 98067A   24068.31846065  .00017169  00000+0  31416-3 0  9997
@@ -42,18 +45,46 @@ function normalizeRawTleRecord(item = {}) {
     };
 }
 
+function hydrateMixedRecords(rawRecords = []) {
+    const ommRows = [];
+    const tleRows = [];
+    for (const raw of rawRecords || []) {
+        if (raw?.EPOCH && (raw?.NORAD_CAT_ID || raw?.MEAN_MOTION)) {
+            const omm = normalizeOmmRecord(raw);
+            if (omm) ommRows.push(omm);
+        } else if (raw?.line1 && raw?.line2) {
+            tleRows.push(raw);
+        }
+    }
+    const ommHydrated = hydrateOmmRecords(ommRows);
+    const tleHydrated = hydrateTleRecords(tleRows);
+    const byId = new Map();
+    for (const record of [...tleHydrated, ...ommHydrated]) {
+        byId.set(String(record.id), record);
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+        const scoreDiff = getSatellitePriorityScore(b.name) - getSatellitePriorityScore(a.name);
+        if (scoreDiff !== 0) return scoreDiff;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+}
+
 function hydrateTleRecords(rawRecords = []) {
     const records = [];
     for (const rawRecord of rawRecords) {
+        if (rawRecord?.EPOCH && (rawRecord?.NORAD_CAT_ID || rawRecord?.OBJECT_NAME)) {
+            continue;
+        }
         if (!rawRecord?.line1 || !rawRecord?.line2) continue;
         try {
-            const satrec = satellite.twoline2satrec(rawRecord.line1, rawRecord.line2);
+            const satrec = tleToSatrec(rawRecord.line1, rawRecord.line2) || satellite.twoline2satrec(rawRecord.line1, rawRecord.line2);
             if (!satrec || !satrec.satnum) continue;
             records.push({
                 id: String(rawRecord.id || satrec.satnum),
                 name: rawRecord.name || `SAT-${satrec.satnum}`,
                 satrec,
                 liveView: getSatelliteLiveView(rawRecord.name),
+                sourceFormat: 'tle-fallback',
             });
         } catch (err) {
             // Skip invalid rows.
@@ -293,6 +324,28 @@ export default function SatelliteLayer({ viewer }) {
         updateTimerRef.current = setInterval(updateSatellitePositions, POLL_INTERVALS.SATELLITES);
     }, [appIsActive, updateSatellitePositions]);
 
+    const loadFromCelestrakOmm = useCallback(async (signal) => {
+        try {
+            const payload = await fetchJsonWithPolicy(API_URLS.CELESTRAK_ACTIVE_DIRECT, {
+                signal,
+                timeoutMs: 25000,
+                retries: 1,
+                circuitKey: 'satellites:celestrak-omm-json',
+            });
+            const rows = Array.isArray(payload) ? payload.map(normalizeOmmRecord).filter(Boolean) : [];
+            if (rows.length) return rows;
+        } catch {
+            // CSV is the documented OMM alternative; still not TLE.
+        }
+        const csv = await fetchTextWithPolicy(API_URLS.CELESTRAK_ACTIVE_CSV, {
+            signal,
+            timeoutMs: 25000,
+            retries: 1,
+            circuitKey: 'satellites:celestrak-omm-csv',
+        });
+        return parseOmmCsv(csv);
+    }, []);
+
     const loadFromPaginatedApi = useCallback(async (signal) => {
         const rawAggregate = [];
 
@@ -303,16 +356,16 @@ export default function SatelliteLayer({ viewer }) {
 
         const initialRecords = hydrateTleRecords(rawAggregate);
         updateData('satellites', initialRecords, {
-            sourceName: 'TLE API live pages',
+            sourceName: 'TLE API live pages (fallback)',
             isCached: false,
             health: 'live',
         });
-        writeLayerCache(SATELLITE_CACHE_KEY, rawAggregate);
+        writeLayerCache(SATELLITE_TLE_CACHE_KEY, rawAggregate);
 
         // Render immediately after first page
         satRecordsRef.current = [...initialRecords];
         setStatus('satellites', 'active', {
-            sourceName: 'TLE API live pages',
+            sourceName: 'TLE API live pages (fallback)',
             isCached: false,
             health: 'live',
         });
@@ -344,32 +397,33 @@ export default function SatelliteLayer({ viewer }) {
             const hydratedRecords = hydrateTleRecords(rawAggregate);
             satRecordsRef.current = [...hydratedRecords];
             updateData('satellites', hydratedRecords, {
-                sourceName: 'TLE API live pages',
+                sourceName: 'TLE API live pages (fallback)',
                 isCached: false,
                 health: 'live',
             });
         }
 
-        writeLayerCache(SATELLITE_CACHE_KEY, rawAggregate);
+        writeLayerCache(SATELLITE_TLE_CACHE_KEY, rawAggregate);
         return hydrateTleRecords(rawAggregate);
     }, [isEnabled, updateData, setStatus, startPropagation]);
 
     const loadSatellites = useCallback(async () => {
         if (!appIsActive) return;
-        markLayerFetchStart('satellites', { sourceName: 'TLE API live pages' });
-        setStatus('satellites', 'loading', { sourceName: 'TLE API live pages' });
+        markLayerFetchStart('satellites', { sourceName: 'CelesTrak GP OMM' });
+        setStatus('satellites', 'loading', { sourceName: 'CelesTrak GP OMM' });
         if (abortRef.current) {
             abortRef.current.abort();
         }
         const controller = new AbortController();
         abortRef.current = controller;
 
-        const cachedRawRecords = readLayerCache(SATELLITE_CACHE_KEY, SATELLITE_CACHE_TTL_MS);
+        const cachedRawRecords = readLayerCache(SATELLITE_CACHE_KEY, SATELLITE_CACHE_TTL_MS)
+            || readLayerCache(SATELLITE_TLE_CACHE_KEY, SATELLITE_CACHE_TTL_MS);
         const sharedManifestRecords = Array.isArray(sharedRuntimeCache?.data?.satelliteManifest?.records)
             ? sharedRuntimeCache.data.satelliteManifest.records
             : [];
         if (isSharedCacheFresh(sharedRuntimeCache?.timestamp) && sharedManifestRecords.length) {
-            const sharedRecords = hydrateTleRecords(sharedManifestRecords);
+            const sharedRecords = hydrateMixedRecords(sharedManifestRecords);
             satRecordsRef.current = sharedRecords;
             updateData('satellites', sharedRecords, {
                 sourceName: 'Shared RTDB satellite cache',
@@ -385,7 +439,7 @@ export default function SatelliteLayer({ viewer }) {
             return;
         }
         if (Array.isArray(cachedRawRecords) && cachedRawRecords.length) {
-            const cachedRecords = hydrateTleRecords(cachedRawRecords);
+            const cachedRecords = hydrateMixedRecords(cachedRawRecords);
             if (cachedRecords.length) {
                 satRecordsRef.current = cachedRecords;
                 updateData('satellites', cachedRecords, {
@@ -403,25 +457,34 @@ export default function SatelliteLayer({ viewer }) {
         }
 
         try {
-            const records = await loadFromPaginatedApi(controller.signal);
+            let records = [];
+            try {
+                const ommRows = await loadFromCelestrakOmm(controller.signal);
+                records = hydrateMixedRecords(ommRows);
+                if (ommRows.length) writeLayerCache(SATELLITE_CACHE_KEY, ommRows);
+            } catch {
+                records = [];
+            }
+
+            if (!records.length) {
+                records = await loadFromPaginatedApi(controller.signal);
+            }
 
             if (controller.signal.aborted || !isEnabled) return;
             if (!records.length) throw new Error('No satellite records available');
 
             satRecordsRef.current = records;
             updateData('satellites', records, {
-                sourceName: 'TLE API live pages',
+                sourceName: records[0]?.sourceFormat === 'tle-fallback' ? 'TLE API live pages (fallback)' : 'CelesTrak GP OMM',
                 isCached: false,
                 health: 'live',
             });
             setStatus('satellites', 'active', {
-                sourceName: 'TLE API live pages',
+                sourceName: records[0]?.sourceFormat === 'tle-fallback' ? 'TLE API live pages (fallback)' : 'CelesTrak GP OMM',
                 isCached: false,
                 health: 'live',
             });
 
-            // startPropagation is called progressively inside loadFromPaginatedApi now
-            // but ensure final state is propagating
             startPropagation();
         } catch (err) {
             if (controller.signal.aborted) return;
@@ -434,7 +497,7 @@ export default function SatelliteLayer({ viewer }) {
                     : [];
                 if (officialRawRecords.length) {
                     writeLayerCache(SATELLITE_CACHE_KEY, officialRawRecords);
-                    fallbackRecords = hydrateTleRecords(officialRawRecords);
+                    fallbackRecords = hydrateMixedRecords(officialRawRecords);
                 }
             } catch (fallbackErr) {
                 // Fall through to bundled emergency TLE sample.
@@ -463,7 +526,7 @@ export default function SatelliteLayer({ viewer }) {
                 abortRef.current = null;
             }
         }
-    }, [appIsActive, isEnabled, loadFromPaginatedApi, setStatus, updateData, startPropagation, markLayerFetchStart, sharedRuntimeCache]);
+    }, [appIsActive, isEnabled, loadFromCelestrakOmm, loadFromPaginatedApi, setStatus, updateData, startPropagation, markLayerFetchStart, sharedRuntimeCache]);
 
     useEffect(() => {
         if (!satelliteIconRef.current) {
@@ -507,6 +570,24 @@ export default function SatelliteLayer({ viewer }) {
         lastRefreshTokenRef.current = satelliteRefreshToken;
         loadSatellites();
     }, [appIsActive, isEnabled, loadSatellites, satelliteRefreshToken]);
+
+    const pendingFocus = useStore((s) => s.pendingFocus);
+    const setTrackedTarget = useStore((s) => s.setTrackedTarget);
+    const setTrackingView = useStore((s) => s.setTrackingView);
+    const clearPendingFocus = useStore((s) => s.clearPendingFocus);
+
+    useEffect(() => {
+        if (!pendingFocus || pendingFocus.type !== 'satellites' || !pendingFocus.entityId) return;
+        const entity = viewer?.entities?.getById(pendingFocus.entityId);
+        if (!entity) return;
+        setTrackingView('ORBIT');
+        setTrackedTarget({
+            entityId: pendingFocus.entityId,
+            type: 'satellites',
+            label: entity.name || pendingFocus.noradId || pendingFocus.entityId,
+        });
+        clearPendingFocus();
+    }, [pendingFocus, viewer, setTrackedTarget, setTrackingView, clearPendingFocus]);
 
     useEffect(
         () => () => {

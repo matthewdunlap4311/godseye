@@ -24,6 +24,7 @@ const CCTV_MANIFEST_PATH = path.join(manifestsDir, 'cctv-verified.json');
 const INTEL_MANIFEST_PATH = path.join(manifestsDir, 'intel-wire.json');
 const SATELLITE_MANIFEST_PATH = path.join(manifestsDir, 'satellite-active.json');
 const MARITIME_PORTS_MANIFEST_PATH = path.join(manifestsDir, 'maritime-ports.json');
+const HOUSTON_CAMERAS_MANIFEST_PATH = path.join(manifestsDir, 'houston-cameras.json');
 
 const FETCH_TIMEOUT_MS = 15_000;
 const VERIFY_TIMEOUT_MS = 8_000;
@@ -217,53 +218,198 @@ async function buildIntelManifest(existingManifest) {
   };
 }
 
-function parseTleText(text) {
-  const records = [];
-  const lines = String(text || '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+function toOmmNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
-  for (let index = 0; index < lines.length; index += 3) {
-    const name = lines[index];
-    const line1 = lines[index + 1];
-    const line2 = lines[index + 2];
-    if (!line1?.startsWith('1 ') || !line2?.startsWith('2 ')) continue;
-    const id = line1.slice(2, 7).trim() || `SAT-${records.length + 1}`;
-    records.push({
-      id,
-      name: name || `SAT-${id}`,
-      line1,
-      line2,
-    });
+function splitCsvLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
   }
+  result.push(current);
+  return result;
+}
 
+function normalizeOmmRecord(raw = {}) {
+  const norad = String(raw.NORAD_CAT_ID ?? raw.NORAD ?? raw.id ?? '').trim();
+  const epoch = String(raw.EPOCH || '').trim();
+  const meanMotion = toOmmNumber(raw.MEAN_MOTION);
+  const inclination = toOmmNumber(raw.INCLINATION);
+  if (!norad || !epoch || !Number.isFinite(meanMotion) || !Number.isFinite(inclination)) return null;
+  return {
+    OBJECT_NAME: String(raw.OBJECT_NAME ?? raw.NAME ?? raw.name ?? `SAT-${norad}`).trim(),
+    OBJECT_ID: String(raw.OBJECT_ID || '').trim(),
+    EPOCH: epoch,
+    MEAN_MOTION: meanMotion,
+    ECCENTRICITY: toOmmNumber(raw.ECCENTRICITY) || 0,
+    INCLINATION: inclination,
+    RA_OF_ASC_NODE: toOmmNumber(raw.RA_OF_ASC_NODE) || 0,
+    ARG_OF_PERICENTER: toOmmNumber(raw.ARG_OF_PERICENTER) || 0,
+    MEAN_ANOMALY: toOmmNumber(raw.MEAN_ANOMALY) || 0,
+    NORAD_CAT_ID: norad,
+    BSTAR: toOmmNumber(raw.BSTAR) ?? 0,
+    MEAN_MOTION_DOT: toOmmNumber(raw.MEAN_MOTION_DOT) ?? 0,
+    MEAN_MOTION_DDOT: toOmmNumber(raw.MEAN_MOTION_DDOT) ?? 0,
+  };
+}
+
+function parseOmmCsv(text = '') {
+  const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 2) return [];
+  const header = splitCsvLine(lines[0]).map((cell) => cell.trim().toUpperCase());
+  const records = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cells = splitCsvLine(lines[i]);
+    const row = {};
+    header.forEach((name, index) => {
+      row[name] = cells[index];
+    });
+    const record = normalizeOmmRecord(row);
+    if (record) records.push(record);
+  }
   return records;
+}
+
+function parseTranstarCatalogText(text) {
+  const raw = String(text || '').trim();
+  const start = raw.search(/[{[]/);
+  const end = Math.max(raw.lastIndexOf('}'), raw.lastIndexOf(']'));
+  if (start < 0 || end <= start) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  const cameras = Array.isArray(parsed?.cameras) ? parsed.cameras : [];
+  return cameras.map((cam) => {
+    const lat = Number(cam.lat);
+    const lng = Number(cam.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const agencyId = String(cam.id || '').trim();
+    const name = String(cam.location || cam.name || '').trim() || `TranStar camera ${agencyId}`;
+    const urlField = String(cam.url || '');
+    const locMatch = urlField.match(/loc=([^'")&]+)/i);
+    const loc = locMatch ? locMatch[1] : '';
+    const snapshotId = agencyId && agencyId !== '0' ? agencyId : loc;
+    let detailsUrl = 'https://traffic.houstontranstar.org/';
+    if (agencyId && agencyId !== '0') {
+      detailsUrl = `https://traffic.houstontranstar.org/layers/gc.aspx?cam=${encodeURIComponent(agencyId)}`;
+      if (loc) detailsUrl += `&loc=${encodeURIComponent(loc)}`;
+    }
+    return {
+      id: `transtar-${snapshotId || `${lat.toFixed(5)}-${lng.toFixed(5)}`}`,
+      agencyId,
+      snapshotId,
+      name,
+      lat,
+      lng,
+      city: 'Houston',
+      region: 'Texas',
+      provider: 'Houston TranStar',
+      agency: 'transtar',
+      detailsUrl,
+      embedPolicy: 'official-link-only',
+      attribution: 'Houston TranStar / TxDOT. Terms prohibit hotlinking or framing camera images without written TxDOT consent.',
+    };
+  }).filter(Boolean);
 }
 
 async function buildSatelliteManifest(existingManifest) {
   try {
-    const tleText = await fetchText('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle', 25_000);
-    const records = parseTleText(tleText);
+    let records = [];
+    let format = 'omm-json';
+    try {
+      const payload = await fetchJson('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=JSON', 25_000);
+      records = (Array.isArray(payload) ? payload : []).map(normalizeOmmRecord).filter(Boolean);
+    } catch {
+      const csv = await fetchText('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=CSV', 25_000);
+      records = parseOmmCsv(csv);
+      format = 'omm-csv';
+    }
     if (records.length < 100 && existingManifest?.records?.length) {
       return {
         ...existingManifest,
         retainedAt: new Date().toISOString(),
-        retainedReason: 'Fresh CelesTrak fetch returned insufficient active records.',
+        retainedReason: 'Fresh CelesTrak OMM fetch returned insufficient active records.',
       };
     }
     return {
       generatedAt: new Date().toISOString(),
-      source: 'CelesTrak Active',
+      source: 'CelesTrak Active GP OMM',
+      format,
       recordCount: records.length,
       records,
     };
   } catch {
     return existingManifest || {
       generatedAt: new Date().toISOString(),
-      source: 'CelesTrak Active',
+      source: 'CelesTrak Active GP OMM',
       recordCount: 0,
       records: [],
+    };
+  }
+}
+
+async function buildHoustonCameraManifest(existingManifest) {
+  try {
+    const text = await fetchText('https://traffic.houstontranstar.org/data/layers/cctvSnapshots_json.js', 20_000);
+    const cameras = parseTranstarCatalogText(text).map((cam) => ({
+      id: cam.id,
+      agencyId: cam.agencyId,
+      snapshotId: cam.snapshotId,
+      name: cam.name,
+      lat: cam.lat,
+      lng: cam.lng,
+      city: cam.city,
+      region: cam.region,
+      provider: cam.provider,
+      agency: cam.agency,
+      detailsUrl: cam.detailsUrl,
+      embedPolicy: 'official-link-only',
+      attribution: cam.attribution,
+    }));
+    if (cameras.length < 50 && existingManifest?.cameras?.length) {
+      return {
+        ...existingManifest,
+        retainedAt: new Date().toISOString(),
+        retainedReason: 'Fresh TranStar catalog returned insufficient cameras.',
+      };
+    }
+    return {
+      generatedAt: new Date().toISOString(),
+      source: 'Houston TranStar CCTV catalog',
+      sourceUrl: 'https://traffic.houstontranstar.org/data/layers/cctvSnapshots_json.js',
+      officialViewer: 'https://traffic.houstontranstar.org/',
+      attribution: 'Camera locations courtesy of Houston TranStar. TxDOT/TranStar terms prohibit hotlinking or framing camera images without written consent.',
+      embedDefault: false,
+      cameraCount: cameras.length,
+      cameras,
+    };
+  } catch {
+    return existingManifest || {
+      generatedAt: new Date().toISOString(),
+      source: 'Houston TranStar CCTV catalog',
+      cameraCount: 0,
+      cameras: [],
     };
   }
 }
@@ -656,18 +802,20 @@ async function buildCctvManifest(existingManifest) {
 async function main() {
   await ensureDir(manifestsDir);
 
-  const [existingIntel, existingSatellite, existingCctv, existingMaritimePorts] = await Promise.all([
+  const [existingIntel, existingSatellite, existingCctv, existingMaritimePorts, existingHouston] = await Promise.all([
     readJsonIfExists(INTEL_MANIFEST_PATH),
     readJsonIfExists(SATELLITE_MANIFEST_PATH),
     readJsonIfExists(CCTV_MANIFEST_PATH),
     readJsonIfExists(MARITIME_PORTS_MANIFEST_PATH),
+    readJsonIfExists(HOUSTON_CAMERAS_MANIFEST_PATH),
   ]);
 
-  const [intelManifest, satelliteManifest, cctvManifest, maritimePortsManifest] = await Promise.all([
+  const [intelManifest, satelliteManifest, cctvManifest, maritimePortsManifest, houstonManifest] = await Promise.all([
     buildIntelManifest(existingIntel),
     buildSatelliteManifest(existingSatellite),
     buildCctvManifest(existingCctv),
     buildMaritimePortsManifest(existingMaritimePorts),
+    buildHoustonCameraManifest(existingHouston),
   ]);
 
   await Promise.all([
@@ -675,6 +823,7 @@ async function main() {
     writeJson(SATELLITE_MANIFEST_PATH, satelliteManifest),
     writeJson(CCTV_MANIFEST_PATH, cctvManifest),
     writeJson(MARITIME_PORTS_MANIFEST_PATH, maritimePortsManifest),
+    writeJson(HOUSTON_CAMERAS_MANIFEST_PATH, houstonManifest),
   ]);
 
   process.stdout.write(
@@ -683,6 +832,7 @@ async function main() {
       `SATELLITE_MANIFEST_RECORDS ${satelliteManifest?.recordCount || satelliteManifest?.records?.length || 0}`,
       `CCTV_MANIFEST_FEEDS ${cctvManifest?.feedCount || cctvManifest?.feeds?.length || 0}`,
       `MARITIME_PORTS_MANIFEST_RECORDS ${maritimePortsManifest?.recordCount || maritimePortsManifest?.ports?.length || 0}`,
+      `HOUSTON_CAMERA_RECORDS ${houstonManifest?.cameraCount || houstonManifest?.cameras?.length || 0}`,
     ].join('\n') + '\n'
   );
 }

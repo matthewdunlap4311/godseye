@@ -1934,3 +1934,132 @@ body {
   display: flex;
   gap: 4px;
 }
+
+/* ── Command box ──────────────────────────────────── */
+.command-box {
+  position: absolute;
+  top: max(72px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(46rem, calc(100vw - 22rem));
+  z-index: 30;
+}
+
+.command-box__form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(10, 10, 15, 0.88);
+  border: 1px solid rgba(0, 180, 255, 0.28);
+  border-radius: 4px;
+  padding: 6px 8px 6px 12px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 0 24px rgba(0, 180, 255, 0.12);
+}
+
+.command-box__prompt {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: #00b4ff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.command-box__input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #e0e0e0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.command-box__input::placeholder {
+  color: #666680;
+}
+
+.command-box__go {
+  border: 1px solid rgba(0, 255, 65, 0.35);
+  background: rgba(0, 255, 65, 0.08);
+  color: #00ff41;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.command-box__go:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.command-box__panel {
+  margin-top: 6px;
+  background: rgba(10, 10, 15, 0.92);
+  border: 1px solid rgba(0, 180, 255, 0.2);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.command-box__status {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9aa1c4;
+}
+
+.command-box__status.is-error {
+  color: #ff6b6b;
+}
+
+.command-box__status.is-done {
+  color: #00ff41;
+}
+
+.command-box__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.command-box__choices--stack {
+  flex-direction: column;
+}
+
+.command-box__choice {
+  border: 1px solid rgba(0, 180, 255, 0.35);
+  background: rgba(0, 180, 255, 0.08);
+  color: #cdefff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.command-box__choice--wide {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+.command-box__choice-meta {
+  color: #666680;
+  font-size: 9px;
+}
+
+@media (max-width: 900px) {
+  .command-box {
+    width: calc(100vw - 24px);
+    top: max(88px, calc(env(safe-area-inset-top) + 72px));
+  }
+}

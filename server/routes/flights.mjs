@@ -1,3 +1,12 @@
+/**
+ * ADS-B relay for the globe and the command box.
+ *
+ * Primary upstreams are ADS-B.lol / airplanes.live style mirrors.
+ * OpenSky Network terms require a written license for operational or
+ * live-public use — do not promote OpenSky as the default public feed.
+ * ADS-B Exchange and similar non-commercial datasets must not be used
+ * commercially.
+ */
 import { MemoryCache } from '../cache.mjs';
 
 const flightCache = new MemoryCache(40);
@@ -10,8 +19,16 @@ export async function handleFlights(req, res, searchParams) {
   const lat = searchParams.get('lat');
   const lon = searchParams.get('lon');
   const radius = searchParams.get('radius');
+  const callsign = String(searchParams.get('callsign') || '').trim();
+  const icao = String(searchParams.get('icao') || searchParams.get('icao24') || '').trim();
 
-  const cacheKey = lat && lon && radius ? `flights:point:${lat}:${lon}:${radius}` : `flights:${mode}`;
+  const cacheKey = callsign
+    ? `flights:callsign:${callsign.toUpperCase()}`
+    : icao
+      ? `flights:icao:${icao.toLowerCase()}`
+      : lat && lon && radius
+        ? `flights:point:${lat}:${lon}:${radius}`
+        : `flights:${mode}`;
 
   const cached = flightCache.get(cacheKey);
   if (cached) {
@@ -25,7 +42,19 @@ export async function handleFlights(req, res, searchParams) {
   }
 
   let urls = [];
-  if (lat && lon && radius) {
+  if (callsign) {
+    const ident = encodeURIComponent(callsign.toUpperCase().replace(/\s+/g, ''));
+    urls = [
+      `https://api.adsb.lol/v2/callsign/${ident}`,
+      `https://api.airplanes.live/v2/callsign/${ident}`,
+    ];
+  } else if (icao) {
+    const hex = encodeURIComponent(icao.toLowerCase());
+    urls = [
+      `https://api.adsb.lol/v2/hex/${hex}`,
+      `https://api.airplanes.live/v2/hex/${hex}`,
+    ];
+  } else if (lat && lon && radius) {
     urls = [
       `https://api.adsb.lol/v2/point/${lat}/${lon}/${radius}`,
       `https://api.adsb.one/v2/point/${lat}/${lon}/${radius}`,

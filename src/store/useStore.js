@@ -41,6 +41,8 @@ function createLayersState() {
         forbiddenZones: createLayerState(),
         airspace: createLayerState(),
         radio: createLayerState(),
+        nasaFires: createLayerState(),
+        nasaWeather: createLayerState(),
     };
 }
 
@@ -293,6 +295,9 @@ const useStore = create((set, get) => ({
             }
             return { trackedTarget: target };
         }),
+    pendingFocus: null,
+    setPendingFocus: (target) => set({ pendingFocus: target || null }),
+    clearPendingFocus: () => set({ pendingFocus: null }),
 
     // Globe state
     isAutoRotating: true,

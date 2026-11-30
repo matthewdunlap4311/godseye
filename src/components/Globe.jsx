@@ -28,6 +28,7 @@ import MilitaryActivityLayer from '../layers/MilitaryActivityLayer';
 import MilitaryBasesLayer from '../layers/MilitaryBasesLayer';
 import ForbiddenZonesLayer from '../layers/ForbiddenZonesLayer';
 import RadioLayer from '../layers/RadioLayer';
+import NasaGibsLayer from '../layers/NasaGibsLayer';
 import TacticalWorldOverlay from './TacticalWorldOverlay';
 import { readEnvValue } from '../utils/runtimeEnv';
 
@@ -1270,6 +1271,7 @@ export default function Globe() {
                     <ForbiddenZonesLayer viewer={viewerRef.current} />
                     <AirspaceLayer viewer={viewerRef.current} />
                     <RadioLayer viewer={viewerRef.current} />
+                    <NasaGibsLayer viewer={viewerRef.current} />
                     <TacticalWorldOverlay viewer={viewerRef.current} />
                 </>
             )}

@@ -21,8 +21,14 @@ export const API_URLS = {
     AISSTREAM_WS: 'wss://stream.aisstream.io/v0/stream',
     TLE_API_BASE: 'https://tle.ivanstanojevic.me/api/tle/',
 
-    // CelesTrak - fetched during build into local manifests for runtime-safe fallback.
-    CELESTRAK_ACTIVE_DIRECT: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle',
+    // CelesTrak GP OMM (JSON/CSV). Do not use FORMAT=tle — 5-digit catalog numbers
+    // were exhausted in July 2026. GP updates about every 2 hours; cache accordingly.
+    CELESTRAK_ACTIVE_DIRECT: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=JSON',
+    CELESTRAK_ACTIVE_CSV: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=CSV',
+    CELESTRAK_GP_BASE: 'https://celestrak.org/NORAD/elements/gp.php',
+    CELESTRAK_SATCAT: 'https://celestrak.org/satcat/records.php',
+    AGENCY_CAMERAS_API: '/api/cameras',
+    HOUSTON_CAMERA_MANIFEST: '/manifests/houston-cameras.json',
 
     // USGS Earthquake feed - excellent CORS support
     USGS_EARTHQUAKES_DAY: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
@@ -160,7 +166,10 @@ export const SHADER_MODES = [
 // ── Layer Definitions ─────────────────────────────────
 export const LAYER_DEFS = {
     aircraft: { label: 'AIRCRAFT', color: '#00b4ff', icon: '✈', description: 'Live ADS-B/Mode-S aircraft tracks.' },
-    satellites: { label: 'SATELLITES', color: '#ffaa00', icon: '🛰', description: 'Orbiting satellites propagated from TLE feeds.' },
+    satellites: { label: 'SATELLITES', color: '#ffaa00', icon: '🛰', description: 'Orbiting satellites propagated in-browser from CelesTrak OMM/GP (not TLE).' },
+    place: { label: 'PLACE', color: '#e0e0e0', icon: '⌖', description: 'Named city or geographic focus.' },
+    nasaFires: { label: 'NASA FIRES', color: '#ff5b24', icon: '🛰', description: 'NASA GIBS VIIRS thermal anomalies (Worldview-style imagery).' },
+    nasaWeather: { label: 'NASA WX', color: '#38bdf8', icon: '🌧', description: 'NASA GIBS IMERG precipitation rate (Worldview-style imagery).' },
     seismic: { label: 'SEISMIC', color: '#ff3333', icon: '◉', description: 'Recent earthquake events with magnitude/depth.' },
     airports: { label: 'AIRPORTS', color: '#93c5fd', icon: '🛬', description: 'Global airport infrastructure and metadata.' },
     hazards: { label: 'HAZARDS', color: '#ff8a3d', icon: '☣', description: 'General hazard overlays from open feeds.' },

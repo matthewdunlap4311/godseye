@@ -11,6 +11,7 @@ import FocusMask from './components/FocusMask';
 import SysTerminal from './components/SysTerminal';
 import WebcamDock from './components/WebcamDock';
 import RadioTuner from './components/RadioTuner';
+import CommandBox from './components/CommandBox';
 import RenderBoundary from './components/RenderBoundary';
 import SharedRuntimeCacheBootstrap from './components/SharedRuntimeCacheBootstrap';
 import useStore from './store/useStore';
@@ -131,6 +132,9 @@ export default function App() {
             {/* UI Overlay */}
             <RenderBoundary name="top-bar">
                 <TopBar />
+            </RenderBoundary>
+            <RenderBoundary name="command-box">
+                <CommandBox />
             </RenderBoundary>
             <RenderBoundary name="layer-panel">
                 <LayerPanel />

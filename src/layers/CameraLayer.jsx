@@ -16,6 +16,8 @@ import overlayRegistry from '../services/overlayRegistry';
 import { isSharedCacheFresh } from '../services/sharedRuntimeCache';
 import { readLayerCache, writeLayerCache } from '../utils/layerCache';
 import { fetchJsonWithPolicy, fetchTextWithPolicy } from '../utils/network';
+import { loadHoustonCameraCatalog } from '../services/agencyCameras';
+import { isForbiddenCameraSource } from '../constants/cameraPolicy';
 
 const MAX_CALTRANS_CAMERAS = 2400;
 const MAX_ONTARIO_CAMERAS = 850;
@@ -102,10 +104,14 @@ function addEntitiesToViewer(viewer, feeds, imageUrl) {
                 fallbackUrl: cam.fallbackUrl || cam.url || null,
                 detailsUrl: cam.detailsUrl || null,
                 mediaType: cam.mediaType || 'image',
-                mediaEnabled: true,
+                mediaEnabled: cam.mediaEnabled !== false && !cam.embedBlocked,
                 streamCapable: Boolean(cam.streamCapable),
                 refreshSeconds: cam.refreshSeconds || 5,
                 verificationStatus: cam.verificationStatus || 'unknown',
+                embedBlocked: Boolean(cam.embedBlocked),
+                officialViewerUrl: cam.officialViewerUrl || cam.detailsUrl || null,
+                attribution: cam.attribution || '',
+                legalNote: cam.legalNote || '',
                 continuousLive,
                 status: continuousLive ? 'LIVE STREAM' : (cam.url || cam.videoUrl ? 'REFRESH FEED' : 'NO FEED URL'),
             },
@@ -178,7 +184,7 @@ export default function CameraLayer({ viewer }) {
             const hasFreshSharedManifest = isSharedCacheFresh(sharedRuntimeCache?.timestamp) && sharedManifestFeeds.length > 0;
             if (Array.isArray(cachedFeeds) && cachedFeeds.length && !cancelled && isEnabled && !viewer.isDestroyed()) {
                 const prioritizedCachedFeeds = prioritizeFeeds(
-                    cachedFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl))
+                    cachedFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl || f.officialViewerUrl || f.embedBlocked))
                 );
                 const cachedRenderFeeds = downsampleFeeds(prioritizedCachedFeeds, renderBudget);
                 entitiesRef.current = addEntitiesToViewer(viewer, cachedRenderFeeds, imageUrl);
@@ -197,7 +203,7 @@ export default function CameraLayer({ viewer }) {
 
             if (hasFreshSharedManifest && !cancelled && isEnabled && !viewer.isDestroyed()) {
                 const prioritizedSharedFeeds = prioritizeFeeds(
-                    sharedManifestFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl))
+                    sharedManifestFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl || f.officialViewerUrl || f.embedBlocked))
                 );
                 const sharedRenderFeeds = downsampleFeeds(prioritizedSharedFeeds, renderBudget);
                 clearEntities();
@@ -216,7 +222,7 @@ export default function CameraLayer({ viewer }) {
                 return;
             }
 
-            const [manifestRes, austinRes, caltransRes, ontarioRes, albertaRes, tflRes] = await Promise.allSettled([
+            const [manifestRes, austinRes, caltransRes, ontarioRes, albertaRes, tflRes, houstonRes] = await Promise.allSettled([
                 fetchJsonWithPolicy('/api/cctv/sources', {
                     timeoutMs: 6000,
                     retries: 1,
@@ -251,6 +257,7 @@ export default function CameraLayer({ viewer }) {
                     retries: 1,
                     circuitKey: 'cctv:tfl-jamcams',
                 }),
+                loadHoustonCameraCatalog(),
             ]);
 
             const manifestFeeds = manifestRes.status === 'fulfilled' && Array.isArray(manifestRes.value?.feeds)
@@ -271,9 +278,13 @@ export default function CameraLayer({ viewer }) {
             const tflFeeds = tflRes.status === 'fulfilled'
                 ? normalizeTflFeeds(tflRes.value, MAX_TFL_CAMERAS)
                 : [];
+            const houstonFeeds = houstonRes.status === 'fulfilled'
+                ? houstonRes.value
+                : [];
 
-            let govFeeds = mergeFeeds([manifestFeeds, austinFeeds, caltransFeeds, ontarioFeeds, albertaFeeds, tflFeeds]);
-            govFeeds = govFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl));
+            let govFeeds = mergeFeeds([manifestFeeds, austinFeeds, caltransFeeds, ontarioFeeds, albertaFeeds, tflFeeds, houstonFeeds]);
+            govFeeds = govFeeds.filter((f) => !isForbiddenCameraSource(f));
+            govFeeds = govFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl || f.officialViewerUrl || f.detailsUrl || f.embedBlocked));
             govFeeds = prioritizeFeeds(govFeeds);
             const renderFeeds = downsampleFeeds(govFeeds, renderBudget);
 
@@ -307,7 +318,7 @@ export default function CameraLayer({ viewer }) {
                 if (cancelled || !isEnabled || viewer.isDestroyed()) return;
 
                 const allFeeds = prioritizeFeeds(mergeFeeds([govFeeds, discoveredFeeds]));
-                const displayable = allFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl));
+                const displayable = allFeeds.filter((f) => Boolean(f.videoUrl || f.url || f.fallbackUrl || f.officialViewerUrl || f.embedBlocked));
 
                 // Only re-render if we discovered new feeds
                 if (displayable.length > govFeeds.length) {

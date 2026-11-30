@@ -209,7 +209,7 @@ export default function Inspector() {
     if (!inspector) return null;
 
     // Non-media entities are shown in the unified right panel (MissionHud)
-    const hasMediaPanel = inspector.type === 'cctv' || inspector.type === 'traffic';
+    const hasMediaPanel = (inspector.type === 'cctv' || inspector.type === 'traffic') && !inspector.embedBlocked;
     if (!hasMediaPanel) return null;
 
     const def = LAYER_DEFS[inspector.type] || { color: '#ffffff', icon: '❓', label: 'UNKNOWN' };
