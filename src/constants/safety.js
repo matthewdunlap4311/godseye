@@ -9,8 +9,8 @@ export const SHARE_TRAIL_LIMIT = 48;
 export const ESCAPE_DISTANCE_M = 8000;
 export const PRIVACY_RULES = [
     'Safe Walk is off until you turn it on. Nobody is tracked by default.',
-    'Location is recorded on this device only unless you create a share link for people you choose.',
-    'Check-in and Get Me Out never notify anyone until you tap send or call.',
+    'During a normal session, your GPS trail stays only on this device. Nothing is sent to a server or a contact.',
+    'Last-known location is shared only on Get Me Out, a missed check-in, or an expired Safe Walk timer — and only with people or a share link you already chose.',
     'GodsEye does not use face recognition, license-plate recognition, or private cameras.',
 ];
 

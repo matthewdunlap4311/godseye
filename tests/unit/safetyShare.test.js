@@ -19,12 +19,27 @@ describe('safetyShare', () => {
         expect(isRemoteShareAvailable({ dbUrl: 'https://demo.firebaseio.com' })).toBe(true);
     });
 
-    it('publishes only an opt-in snapshot to a share path', async () => {
+    it('refuses to publish during a normal session even with consent', async () => {
+        const fetchImpl = vi.fn();
+        const result = await publishShare({
+            fetchImpl,
+            dbUrl: 'https://demo.firebaseio.com',
+            shareId: 'share-1',
+            trigger: 'walk',
+            payload: { consent: true, lastKnown: { lat: 1, lng: 2 } },
+        });
+        expect(result.ok).toBe(false);
+        expect(result.error).toBe('privacy_local_only');
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('publishes an opt-in snapshot only on an emergency trigger', async () => {
         const fetchImpl = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
         const result = await publishShare({
             fetchImpl,
             dbUrl: 'https://demo.firebaseio.com',
             shareId: 'share-1',
+            trigger: 'overdue',
             payload: { consent: true, lastKnown: { lat: 1, lng: 2 } },
         });
         expect(result.ok).toBe(true);

@@ -97,7 +97,7 @@ export default function SafetyPanel() {
             return;
         }
         await enableSafetyConsent({ displayName });
-        await beginSafeWalk({ purpose, minutes, shareTrail: remoteShare });
+        await beginSafeWalk({ purpose, minutes });
         setSafetyPanelOpen(true);
     };
 
@@ -178,15 +178,17 @@ export default function SafetyPanel() {
                 <div className="safety-panel glass-panel">
                     <div className="safety-panel__header">
                         <div>
-                            <div className="safety-panel__kicker">OPT-IN ONLY · NO ONE ELSE IS TRACKED</div>
+                            <div className="safety-panel__kicker">LOCAL ONLY UNTIL AN EMERGENCY</div>
                             <div className="safety-panel__title">Personal safety</div>
                         </div>
                         <button type="button" className="safety-panel__close" onClick={() => setSafetyPanelOpen(false)}>✕</button>
                     </div>
 
                     <p className="safety-panel__copy">
-                        You turn this on. You turn it off. Location stays on this device unless you create a share
-                        link for people you choose. GodsEye never notifies anyone until you tap send or call.
+                        You turn this on. You turn it off. During a normal walk your GPS stays only on this
+                        device — nothing is sent to a server or a contact. Last-known location is shared only
+                        if you hit Get Me Out, miss a check-in, or the Safe Walk timer expires, and only with
+                        people or a share link you already chose.
                     </p>
 
                     <label className="safety-consent">
@@ -195,7 +197,8 @@ export default function SafetyPanel() {
                             checked={consentChecked}
                             onChange={(event) => setConsentChecked(event.target.checked)}
                         />
-                        I understand this records my GPS only while Safe Walk is on, with my permission.
+                        I understand this records my GPS on this device only while Safe Walk is on. It is not
+                        sent anywhere unless I trigger an emergency.
                     </label>
 
                     <div className="safety-grid">
@@ -246,7 +249,7 @@ export default function SafetyPanel() {
                         </div>
                     )}
 
-                    <div className="safety-section-label">Trusted contacts (you send — we do not auto-text)</div>
+                    <div className="safety-section-label">Emergency contacts (shared only on Get Me Out / missed check-in)</div>
                     <form className="safety-contact-form" onSubmit={addContact}>
                         <input value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Name" />
                         <select value={contactChannel} onChange={(event) => setContactChannel(event.target.value)}>
@@ -268,14 +271,14 @@ export default function SafetyPanel() {
 
                     <div className="safety-actions">
                         <button type="button" className="safety-btn" onClick={() => ensureShareLink()} disabled={busy || !consentChecked}>
-                            {remoteShare ? 'Create share link (Firebase)' : 'Create local share link'}
+                            Reserve emergency share link
                         </button>
                     </div>
                     {shareUrl && (
                         <div className="safety-share-url">
                             {remoteShare
-                                ? 'Chosen contacts can open this after you send it:'
-                                : 'Firebase is not configured — copy last known location instead. This link only works on this device.'}
+                                ? 'This URL stays empty until Get Me Out, a missed check-in, or an expired timer. Give it only to people you trust.'
+                                : 'Firebase is not configured, so even in an emergency the trail cannot leave this device except via SMS/email you tap yourself.'}
                             <code>{shareUrl}</code>
                         </div>
                     )}

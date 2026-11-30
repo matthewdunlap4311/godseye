@@ -18,6 +18,7 @@ import {
     isRemoteShareAvailable,
     publishShare,
 } from './safetyShare';
+import { canTransmitLocation, emergencyTriggerFromSession, shouldPublishTrail } from './safetyPrivacy';
 import { requestUserLocation } from './geolocation';
 import { planGetMeOut } from './evacuate';
 import { flyToLonLat, inspectAndMaybeTrack, enableLayer } from './globeNavigate';
@@ -29,21 +30,40 @@ function persist(state) {
     useStore.getState().setSafetyState(state);
 }
 
-async function maybePublish(state) {
+function localShareUrl(shareId) {
+    if (!shareId) return '';
+    const origin = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
+    return buildShareUrl(shareId, origin);
+}
+
+async function publishEmergencyTrail(state, trigger) {
     const store = useStore.getState();
-    const dbUrl = getSafetyDbUrl();
-    if (!state.consentGranted || !state.shareId || !isRemoteShareAvailable({ dbUrl })) {
+    if (!shouldPublishTrail({
+        trigger,
+        consentGranted: state.consentGranted,
+        shareId: state.shareId,
+        contacts: state.contacts,
+    })) {
         return '';
     }
-    const origin = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
-    const shareUrl = buildShareUrl(state.shareId, origin);
-    const snapshot = buildShareSnapshot(state, { now: Date.now(), shareUrl });
+    const dbUrl = getSafetyDbUrl();
+    let next = state;
+    if (!next.shareId) {
+        next = { ...next, shareId: createShareId() };
+        persist(next);
+    }
+    const shareUrl = localShareUrl(next.shareId);
+    store.setSafetyShareUrl(shareUrl);
+    if (!isRemoteShareAvailable({ dbUrl })) {
+        return shareUrl;
+    }
+    const snapshot = buildShareSnapshot(next, { now: Date.now(), shareUrl });
     await publishShare({
         dbUrl,
-        shareId: state.shareId,
+        shareId: next.shareId,
         payload: snapshot,
+        trigger,
     });
-    store.setSafetyShareUrl(shareUrl);
     return shareUrl;
 }
 
@@ -69,7 +89,6 @@ export async function beginSafeWalk({
     purpose = 'safe walk',
     minutes = DEFAULT_WALK_MINUTES,
     expectedHomeAt,
-    shareTrail = false,
     geolocation,
 } = {}) {
     const store = useStore.getState();
@@ -94,13 +113,8 @@ export async function beginSafeWalk({
             store.setSafetyError('Turn Safe Walk on and grant location access first.');
             return started;
         }
-        let next = started.state;
-        if (shareTrail && isRemoteShareAvailable({ dbUrl: getSafetyDbUrl() })) {
-            next.shareId = next.shareId || createShareId();
-        }
+        const next = started.state;
         persist(next);
-        const shareUrl = await maybePublish(next);
-        enableLayer('weatherAlerts');
         const viewer = store.viewerRef;
         if (viewer) {
             await flyToLonLat(viewer, location.lng, location.lat, 1800, { pitch: -40, duration: 1.6 });
@@ -108,18 +122,18 @@ export async function beginSafeWalk({
         inspectAndMaybeTrack({
             type: 'safety',
             name: `Safe Walk · ${purpose}`,
-            status: 'ACTIVE (OPT-IN)',
+            status: 'LOCAL ONLY',
             purpose,
             latitude: location.lat.toFixed(4),
             longitude: location.lng.toFixed(4),
             expectedHome: new Date(homeAt).toISOString(),
-            share: shareUrl || 'local only',
+            share: 'on this device until an emergency',
             _latitude: location.lat,
             _longitude: location.lng,
             _heightM: 0,
             _entityId: 'safety-self',
         });
-        return { ok: true, state: next, shareUrl };
+        return { ok: true, state: next, shareUrl: localShareUrl(next.shareId) };
     } catch (error) {
         store.setSafetyError(error.message || 'Could not start Safe Walk.');
         return { ok: false, error: error.message };
@@ -133,17 +147,23 @@ export function recordSafetyPoint(point) {
     if (!store.safety.session?.active) return store.safety;
     const next = evaluateOverdue(appendPoint(store.safety, point), Date.now());
     persist(next);
-    maybePublish(next).catch(() => {});
+    const trigger = emergencyTriggerFromSession(next.session);
+    if (canTransmitLocation(trigger)) {
+        publishEmergencyTrail(next, trigger).catch(() => {});
+    }
     return next;
 }
 
 export function tickSafetyOverdue() {
     const store = useStore.getState();
     if (!store.safety.session?.active) return store.safety;
+    const previousStatus = store.safety.session?.status;
     const next = evaluateOverdue(store.safety, Date.now());
-    if (next.session?.status !== store.safety.session?.status) {
+    if (next.session?.status !== previousStatus) {
         persist(next);
-        maybePublish(next).catch(() => {});
+        if (next.session?.status === 'overdue') {
+            publishEmergencyTrail(next, 'overdue').catch(() => {});
+        }
     }
     return next;
 }
@@ -156,7 +176,6 @@ export async function markMyselfSafe({ note = "I'm safe", geolocation } = {}) {
         const location = await requestUserLocation({ geolocation }).catch(() => lastKnownFromSession(store.safety.session));
         const next = checkIn(store.safety, { now: Date.now(), location, note });
         persist(next);
-        const shareUrl = await maybePublish(next);
         inspectAndMaybeTrack({
             type: 'safety',
             name: 'I AM SAFE',
@@ -164,12 +183,12 @@ export async function markMyselfSafe({ note = "I'm safe", geolocation } = {}) {
             note,
             latitude: location?.lat?.toFixed?.(4) || 'n/a',
             longitude: location?.lng?.toFixed?.(4) || 'n/a',
-            share: shareUrl || 'local only',
+            share: 'local only',
             _latitude: location?.lat,
             _longitude: location?.lng,
             _heightM: 0,
         });
-        return { ok: true, state: next, shareUrl, lastKnown: location };
+        return { ok: true, state: next, shareUrl: '', lastKnown: location };
     } catch (error) {
         store.setSafetyError(error.message || 'Check-in failed.');
         return { ok: false, error: error.message };
@@ -181,7 +200,6 @@ export async function markMyselfSafe({ note = "I'm safe", geolocation } = {}) {
 export async function endSafeWalk({ reason = 'home' } = {}) {
     const next = stopWalk(useStore.getState().safety, { now: Date.now(), reason });
     persist(next);
-    await maybePublish(next);
     return next;
 }
 
@@ -202,9 +220,15 @@ export async function runGetMeOut({ geolocation } = {}) {
         const result = await planGetMeOut({ origin, store: store });
         store.setSafetyThreat(result.threat ? { ...result.threat, radiusM: result.radiusM } : null);
         store.setSafetyRoute(result.route || null);
-        if (store.safety.session?.active) {
-            persist(appendPoint(store.safety, origin));
+        let next = store.safety;
+        if (next.session?.active) {
+            next = appendPoint(next, origin);
+            if (next.session) {
+                next.session.status = 'emergency';
+            }
+            persist(next);
         }
+        const shareUrl = await publishEmergencyTrail(next, 'evacuate');
         const viewer = store.viewerRef;
         if (viewer && result.route?.destination) {
             await flyToLonLat(viewer, origin.lng, origin.lat, 4200, { pitch: -45, duration: 1.8 });
@@ -217,7 +241,10 @@ export async function runGetMeOut({ geolocation } = {}) {
             distanceKm: result.distanceM ? `${(result.distanceM / 1000).toFixed(1)} km` : 'n/a',
             heading: result.route ? `${Math.round(result.route.heading)}°` : 'n/a',
             method: result.route?.method || 'heuristic',
-            notify: 'Contacts are not notified until you tap send.',
+            notify: shareUrl
+                ? 'Last-known trail published because you triggered Get Me Out.'
+                : 'Contacts are not notified until you tap send.',
+            share: shareUrl || 'local only',
             latitude: origin.lat.toFixed(4),
             longitude: origin.lng.toFixed(4),
             _latitude: origin.lat,
@@ -225,7 +252,7 @@ export async function runGetMeOut({ geolocation } = {}) {
             _heightM: 0,
             _entityId: 'safety-self',
         });
-        return { ok: true, ...result, origin };
+        return { ok: true, ...result, origin, shareUrl };
     } catch (error) {
         store.setSafetyError(error.message || 'Get Me Out failed.');
         return { ok: false, error: error.message };
@@ -257,15 +284,14 @@ export async function ensureShareLink() {
     if (!store.safety.consentGranted) {
         return { ok: false, error: 'consent_required' };
     }
-    let next = { ...store.safety, shareId: store.safety.shareId || createShareId() };
+    const next = { ...store.safety, shareId: store.safety.shareId || createShareId() };
     persist(next);
-    const shareUrl = await maybePublish(next);
-    if (!shareUrl) {
-        const local = typeof window !== 'undefined'
-            ? buildShareUrl(next.shareId, `${window.location.origin}${window.location.pathname}`)
-            : '';
-        store.setSafetyShareUrl(local);
-        return { ok: true, shareUrl: local, remote: false };
-    }
-    return { ok: true, shareUrl, remote: true };
+    const shareUrl = localShareUrl(next.shareId);
+    store.setSafetyShareUrl(shareUrl);
+    return {
+        ok: true,
+        shareUrl,
+        remote: false,
+        dormant: true,
+    };
 }

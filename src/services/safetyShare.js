@@ -1,5 +1,6 @@
 import { SAFETY_SHARE_PATH } from '../constants/safety';
 import { readEnvValue } from '../utils/runtimeEnv';
+import { canTransmitLocation } from './safetyPrivacy';
 
 function normalizeDbUrl(rawValue) {
     const trimmed = String(rawValue || '').trim().replace(/^['"]+|['"]+$/g, '');
@@ -53,7 +54,11 @@ export async function publishShare({
     dbUrl,
     shareId,
     payload,
+    trigger,
 } = {}) {
+    if (!canTransmitLocation(trigger)) {
+        return { ok: false, error: 'privacy_local_only' };
+    }
     if (!payload?.consent) {
         return { ok: false, error: 'consent_required' };
     }
