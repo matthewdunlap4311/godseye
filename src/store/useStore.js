@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { SURVEILLANCE_PRIMARY_LAYERS } from '../constants/dataSources';
 import { createLayerMeta, mergeLayerMeta } from '../utils/layerHealth';
+import { createIdleState } from '../services/safetySession';
 
 function createLayerState() {
     return {
@@ -381,6 +382,32 @@ const useStore = create((set, get) => ({
     setRadioFilterTag: (tag) => set({ radioFilterTag: tag || 'all' }),
     setRadioTunerOpen: (open) => set({ radioTunerOpen: Boolean(open) }),
     toggleRadioTuner: () => set((state) => ({ radioTunerOpen: !state.radioTunerOpen })),
+
+    // Opt-in personal safety (off until the user turns it on)
+    safety: createIdleState(),
+    safetyPanelOpen: false,
+    safetyBusy: false,
+    safetyError: null,
+    safetyThreat: null,
+    safetyRoute: null,
+    safetyShareUrl: '',
+    safetyViewerShare: null,
+    setSafetyState: (safety) => set({ safety: safety || createIdleState() }),
+    patchSafety: (partial) =>
+        set((state) => ({
+            safety: {
+                ...state.safety,
+                ...partial,
+            },
+        })),
+    setSafetyPanelOpen: (open) => set({ safetyPanelOpen: Boolean(open) }),
+    toggleSafetyPanel: () => set((state) => ({ safetyPanelOpen: !state.safetyPanelOpen })),
+    setSafetyBusy: (value) => set({ safetyBusy: Boolean(value) }),
+    setSafetyError: (error) => set({ safetyError: error || null }),
+    setSafetyThreat: (threat) => set({ safetyThreat: threat || null }),
+    setSafetyRoute: (route) => set({ safetyRoute: route || null }),
+    setSafetyShareUrl: (url) => set({ safetyShareUrl: url || '' }),
+    setSafetyViewerShare: (payload) => set({ safetyViewerShare: payload || null }),
 
     // Get total active feed count
     getActiveFeedCount: () => {

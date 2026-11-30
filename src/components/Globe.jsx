@@ -29,6 +29,8 @@ import MilitaryBasesLayer from '../layers/MilitaryBasesLayer';
 import ForbiddenZonesLayer from '../layers/ForbiddenZonesLayer';
 import RadioLayer from '../layers/RadioLayer';
 import NasaGibsLayer from '../layers/NasaGibsLayer';
+import WeatherAlertsLayer from '../layers/WeatherAlertsLayer';
+import SafetyTrailLayer from '../layers/SafetyTrailLayer';
 import TacticalWorldOverlay from './TacticalWorldOverlay';
 import { readEnvValue } from '../utils/runtimeEnv';
 
@@ -123,6 +125,8 @@ const ENTITY_ID_PREFIX_LAYER_MAP = [
     ['grid-outage-', 'powerGrid'],
     ['power-plant-', 'powerGrid'],
     ['hazard-', 'hazards'],
+    ['wx-alert-', 'weatherAlerts'],
+    ['safety-', 'safety'],
     ['disaster-', 'disasters'],
     ['conflict-', 'conflicts'],
     ['ocean-buoy-', 'oceanBuoys'],
@@ -1272,6 +1276,8 @@ export default function Globe() {
                     <AirspaceLayer viewer={viewerRef.current} />
                     <RadioLayer viewer={viewerRef.current} />
                     <NasaGibsLayer viewer={viewerRef.current} />
+                    <WeatherAlertsLayer viewer={viewerRef.current} />
+                    <SafetyTrailLayer viewer={viewerRef.current} />
                     <TacticalWorldOverlay viewer={viewerRef.current} />
                 </>
             )}

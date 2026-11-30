@@ -24,7 +24,7 @@ I used **Codex** as a programming assistant for selected implementation tasks su
 ## Highlights
 
 - Fullscreen interactive 3D globe (CesiumJS)
-- Natural-language **SHOW ME** command box (`/` to focus): satellites, public cameras, flights, places
+- Natural-language **SHOW ME** command box (`/` to focus): satellites, public cameras, flights, places, Safe Walk / I'm Safe / Get Me Out
 - Tactical HUD UI with real-time feed counters and UTC recording clock
 - Dynamic visual modes: Default, NVG, FLIR, CRT, Anime, God Mode
 - Live layers (toggleable):
@@ -177,8 +177,25 @@ Type natural language in the top-center box (or press `/`):
 - `show me a traffic cam at 105 and 45` — Houston TranStar / TxDOT ITS cameras near I-45 & SH-105 (Conroe)
 - `cam in Tokyo` — public webcams / YouTube live webcams (YouTube needs `VITE_YOUTUBE_API_KEY`)
 - `show me flight UAL123` — locate by callsign or ICAO24 in the ADS-B feed and follow
+- `I'm going for a night run` — opens opt-in **Safe Walk** (does not start GPS until you confirm)
+- `I'm safe` — check-in; contacts are not notified until you tap send
+- `get me out` — nearest NOAA / FIRMS / USGS threat, danger zone, escape heading
 
 Ambiguous queries show a small type picker (satellite / camera / flight / place).
+
+## Personal safety (opt-in only)
+
+Safe Walk, I'm Safe, and Get Me Out are **fully opt-in**. Nothing records location until you turn Safe Walk on and grant browser Geolocation. GodsEye does not track anyone who did not turn this on themselves. There is no face recognition, no license-plate recognition, and no access to private/unsecured cameras.
+
+| Control | What it does |
+| --- | --- |
+| **Safe Walk** | Records *your* GPS trail on this device while the mode is on. You set an expected check-in time. Turn it off when you get home. If you miss that time, the last-known trail stays available for people you chose. |
+| **I'm Safe** | Marks you checked-in. You can send a Red Cross Safe and Well / Person Finder-style message to contacts you added. Nothing is sent until you tap the link. |
+| **Get Me Out** | Uses NOAA/NWS alerts, NASA FIRMS fires, and USGS quakes already in the globe. Finds the nearest active threat, draws a danger zone, and suggests a route away (upwind / away from the hazard). Uses public OSRM if reachable, otherwise a geodesic heuristic. Optional Mapbox routing if `VITE_MAPBOX_ACCESS_TOKEN` is set. 911 and contacts stay quiet until you tap them. |
+
+**Storage:** trail and contacts default to **localStorage on this device**. If `VITE_FIREBASE_RTDB_URL` is configured, you can create a share link under `safetyShares/{id}` so a trusted contact can open `#/safe/{id}` and see the last-known trail you published. Share snapshots never include your contact list. Without Firebase, missed-check-in sharing is copy / SMS / email of the last coordinates from this device.
+
+Owner actions: add Firebase if you want remote trusted-contact trail pages; otherwise local-only still works. Get Me Out does not require a routing key.
 
 ## Traffic cameras and legal notes
 
@@ -257,6 +274,8 @@ The Vite dev plugin and `server/` dispatcher expose the same routes locally. On 
 | `GET /api/flights?callsign=` / `?icao=` | ADS-B lookup for the command box |
 | Existing `/api/cctv/*`, `/api/flights`, `/api/radio/*`, `/api/health` | Unchanged |
 
+No new Vercel `/api` routes are required for Safe Walk / I'm Safe / Get Me Out (Geolocation and optional Firebase RTDB are client-side).
+
 ## Notes
 
 - The globe still builds and runs with **no API keys**. Optional Vercel functions only help CORS-blocked agency catalogs and flight lookup.
@@ -265,7 +284,7 @@ The Vite dev plugin and `server/` dispatcher expose the same routes locally. On 
 - Local secrets are loaded through `scripts/local-secrets.sh`, which is gitignored.
 - GitHub Actions builds use repository secrets for the same keyed integrations.
 - Without `VITE_GOOGLE_MAPS_3D_KEY` / `VITE_GOOGLE_MAPS_API_KEY`, the globe falls back to OSM 3D buildings where available.
-- Owner action: request written TxDOT consent before turning on camera image embed. Add `VITE_YOUTUBE_API_KEY` for live-webcam discovery. OpenSky operational use needs a written OpenSky license.
+- Owner action: request written TxDOT consent before turning on camera image embed. Add `VITE_YOUTUBE_API_KEY` for live-webcam discovery. OpenSky operational use needs a written OpenSky license. Optional: set `VITE_FIREBASE_RTDB_URL` if trusted contacts should open a last-known trail at `#/safe/{id}`; Safe Walk still works local-only without it. Optional `VITE_MAPBOX_ACCESS_TOKEN` improves Get Me Out road snapping (OSRM heuristic works without it).
 
 ## Credits
 

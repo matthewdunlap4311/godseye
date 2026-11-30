@@ -5,6 +5,12 @@ import { resolvePublicCameras } from './publicCameras';
 import { resolveFlight, buildFlightInspector } from './flightLookup';
 import { applyCameraEmbedPolicy } from './agencyCameras';
 import { flyToLonLat, inspectAndMaybeTrack, enableLayer, buildCameraInspector } from './globeNavigate';
+import { handleSafetyCommand } from './safetyCommand';
+import {
+    beginSafeWalk,
+    markMyselfSafe,
+    runGetMeOut,
+} from './safetyActions';
 import useStore from '../store/useStore';
 
 function wait(ms) {
@@ -107,6 +113,13 @@ export async function executeParsedCommand(parsed, context = {}, forcedIntent = 
     if (intent === 'camera') return resolveCameraTarget(parsed, context);
     if (intent === 'flight') return resolveFlightTarget(parsed, context);
     if (intent === 'place') return resolvePlaceTarget(parsed);
+    if (intent === 'safewalk' || intent === 'checkin' || intent === 'evacuate') {
+        const safety = handleSafetyCommand(parsed, {
+            state: useStore.getState().safety,
+            now: Date.now(),
+        });
+        return { ...safety, message: safety.kind };
+    }
     return { ok: false, message: `Could not parse “${parsed.raw}”. Try “show me the ISS”, “cam in Tokyo”, or “flight UAL123”.` };
 }
 
@@ -177,6 +190,30 @@ export async function flyResolvedTarget(viewer, result) {
             _latitude: place.latitude,
             _heightM: 0,
         }, { follow: false });
+        return;
+    }
+
+}
+
+async function applySafetyResult(result) {
+    if (!result?.ok) return;
+    if (result.kind !== 'safewalk-consent' && result.kind !== 'safewalk-start' && result.kind !== 'checkin' && result.kind !== 'evacuate') {
+        return;
+    }
+    useStore.getState().setSafetyPanelOpen(true);
+    if (result.kind === 'safewalk-start') {
+        await beginSafeWalk({
+            purpose: result.purpose,
+            expectedHomeAt: result.expectedHomeAt,
+        });
+        return;
+    }
+    if (result.kind === 'checkin') {
+        await markMyselfSafe();
+        return;
+    }
+    if (result.kind === 'evacuate') {
+        await runGetMeOut();
     }
 }
 
@@ -188,6 +225,7 @@ export async function runCommand(text, { viewer, forcedIntent } = {}) {
         cctvFeeds: store.layers?.cctv?.data || [],
     };
     const result = await executeParsedCommand(parsed, context, forcedIntent);
+    await applySafetyResult(result);
     if (result.ok && result.kind !== 'camera-picker' && viewer) {
         await flyResolvedTarget(viewer, result);
     }

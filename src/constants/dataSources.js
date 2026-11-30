@@ -99,6 +99,7 @@ export const API_URLS = {
         'https://r.jina.ai/http://aviationweather.gov/api/data/sigmet?format=json',
     // NOAA / NWS CAP alerts (official active watches/warnings/advisories)
     NWS_ALERTS_ACTIVE: 'https://api.weather.gov/alerts/active?status=actual',
+    OSRM_ROUTE: 'https://router.project-osrm.org/route/v1/driving',
     // Power-grid/infrastructure feeds
     ODIN_OUTAGES:
         'https://ornl.opendatasoft.com/api/explore/v2.1/catalog/datasets/odin-real-time-outages-county/records',
@@ -185,6 +186,8 @@ export const LAYER_DEFS = {
     solarFlares: { label: 'SOLAR FLARES', color: '#ffcc66', icon: '☀', description: 'Recent solar flare activity from SWPC feeds.' },
     seismicStations: { label: 'SEIS STATIONS', color: '#22d3ee', icon: '📡', description: 'Seismometer station network locations.' },
     weather: { label: 'WEATHER', color: '#7dd3fc', icon: '☁', description: 'Global sampled weather field with alert merge.' },
+    weatherAlerts: { label: 'WX ALERTS', color: '#f97316', icon: '⚠', description: 'NOAA/NWS watches, warnings, and advisories.' },
+    safety: { label: 'SAFE WALK', color: '#4ade80', icon: '◉', description: 'Opt-in personal safety trail. Off until you turn it on.' },
     airQuality: { label: 'AIR QUALITY', color: '#84cc16', icon: 'AQ', description: 'Air quality indicators (AQI, PM2.5, ozone).' },
     powerGrid: { label: 'POWER GRID', color: '#facc15', icon: '⚡', description: 'Real-time outage intelligence + global power infrastructure.' },
     cctv: { label: 'CCTV', color: '#00ff41', icon: '📹', description: 'Public live camera feeds and refresh streams.' },

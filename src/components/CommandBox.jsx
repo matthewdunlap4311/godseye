@@ -4,7 +4,7 @@ import { runCommand } from '../services/commandResolver';
 import { applyCameraEmbedPolicy } from '../services/agencyCameras';
 import { buildCameraInspector, inspectAndMaybeTrack, flyToLonLat, enableLayer } from '../services/globeNavigate';
 
-const PLACEHOLDER = 'show me the ISS · cam in Tokyo · flight UAL123 · traffic cam at 105 and 45';
+const PLACEHOLDER = 'show me the ISS · I\'m going for a night run · I\'m safe · get me out';
 
 export default function CommandBox() {
     const viewer = useStore((s) => s.viewerRef);
@@ -54,6 +54,14 @@ export default function CommandBox() {
                 setMessage(result.camera.name);
             } else if (result.kind === 'place') {
                 setMessage(result.place.name);
+            } else if (result.kind === 'safewalk-consent') {
+                setMessage('Safe Walk is opt-in. Confirm in the safety panel to start recording your GPS.');
+            } else if (result.kind === 'safewalk-start') {
+                setMessage(`Safe Walk on · ${result.purpose || 'walk'}`);
+            } else if (result.kind === 'checkin') {
+                setMessage("Checked in as safe. Contacts are not notified until you tap send.");
+            } else if (result.kind === 'evacuate') {
+                setMessage('Get Me Out is user-triggered. Contacts and 911 stay quiet until you tap them.');
             } else {
                 setMessage('Locked');
             }

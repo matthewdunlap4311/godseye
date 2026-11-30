@@ -37,4 +37,20 @@ describe('commandParser', () => {
         expect(parsed.intent).toBe('place');
         expect(parsed.place?.name).toBe('Houston');
     });
+
+    it('parses a night run as an opt-in Safe Walk', () => {
+        const parsed = parseCommand("I'm going for a night run");
+        expect(parsed.intent).toBe('safewalk');
+        expect(parsed.purpose).toMatch(/night run/i);
+    });
+
+    it('parses I am safe as a check-in', () => {
+        const parsed = parseCommand("I'm safe");
+        expect(parsed.intent).toBe('checkin');
+    });
+
+    it('parses get me out as an emergency evacuate command', () => {
+        const parsed = parseCommand('get me out');
+        expect(parsed.intent).toBe('evacuate');
+    });
 });

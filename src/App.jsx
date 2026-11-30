@@ -12,6 +12,9 @@ import SysTerminal from './components/SysTerminal';
 import WebcamDock from './components/WebcamDock';
 import RadioTuner from './components/RadioTuner';
 import CommandBox from './components/CommandBox';
+import SafetyPanel from './components/SafetyPanel';
+import SafetyController from './components/SafetyController';
+import SafetyShareView from './components/SafetyShareView';
 import RenderBoundary from './components/RenderBoundary';
 import SharedRuntimeCacheBootstrap from './components/SharedRuntimeCacheBootstrap';
 import useStore from './store/useStore';
@@ -107,6 +110,7 @@ export default function App() {
             style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden', background: '#0a0a0f' }}
         >
             <SharedRuntimeCacheBootstrap />
+            <SafetyController />
             {/* 3D Globe */}
             <div className="globe-shell">
                 <div className={`globe-container ${getGlobeModeClass()}`}>
@@ -135,6 +139,12 @@ export default function App() {
             </RenderBoundary>
             <RenderBoundary name="command-box">
                 <CommandBox />
+            </RenderBoundary>
+            <RenderBoundary name="safety-panel">
+                <SafetyPanel />
+            </RenderBoundary>
+            <RenderBoundary name="safety-share">
+                <SafetyShareView />
             </RenderBoundary>
             <RenderBoundary name="layer-panel">
                 <LayerPanel />

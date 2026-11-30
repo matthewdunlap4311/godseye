@@ -9,6 +9,9 @@ const PLACE_HINT = /\b(city|place|downtown|over)\b/i;
 const FLIGHT_CALLSIGN = /\b([A-Z]{2,3}\d{1,5}[A-Z]?)\b/;
 const ICAO24 = /\b(?:icao(?:24)?[:\s-]*)?([A-F0-9]{6})\b/i;
 const HIGHWAY_TOKEN = /\b(?:i|ih|us|sh|fm|hwy|highway|route|rt|loop)?[-\s]*(\d{1,3})\b/gi;
+const SAFEWALK_HINT = /\b(safe\s*walk|night\s*run|walk\s*me\s*home|going\s+for\s+a\s+(?:night\s+)?(?:run|walk)|i(?:['’]m| am)\s+going\s+for|start\s+(?:safe\s*)?walk|watch\s+my\s+back)\b/i;
+const CHECKIN_HINT = /\b(i(?:['’]m| am)\s+safe|check[\s-]?in|mark\s+me\s+safe|made\s+it\s+home|home\s+safe)\b/i;
+const EVACUATE_HINT = /\b(get\s+me\s+out|evacuate|emergency\s+exit|i(?:['’]m| am)\s+in\s+danger)\b/i;
 
 function normalize(text = '') {
     return String(text || '').replace(/\s+/g, ' ').trim();
@@ -58,6 +61,15 @@ export function findPlaceMatch(text = '') {
     return null;
 }
 
+export function extractSafetyPurpose(text = '') {
+    const source = normalize(text);
+    if (/\bnight\s+run\b/i.test(source)) return 'night run';
+    const goingFor = source.match(/\bgoing for (?:a |an )?(.+)$/i);
+    if (goingFor) return goingFor[1].trim();
+    if (/\bsafe\s*walk\b/i.test(source)) return 'safe walk';
+    return 'safe walk';
+}
+
 function extractFlightQuery(text = '') {
     const upper = String(text || '').toUpperCase();
     const icaoMatch = upper.match(ICAO24);
@@ -77,7 +89,14 @@ function scoreIntents({ raw, stripped, place, flight, highways }) {
         camera: 0,
         flight: 0,
         place: 0,
+        safewalk: 0,
+        checkin: 0,
+        evacuate: 0,
     };
+
+    if (SAFEWALK_HINT.test(raw) || SAFEWALK_HINT.test(stripped)) scores.safewalk += 100;
+    if (CHECKIN_HINT.test(raw) || CHECKIN_HINT.test(stripped)) scores.checkin += 100;
+    if (EVACUATE_HINT.test(raw) || EVACUATE_HINT.test(stripped)) scores.evacuate += 100;
 
     const alias = resolveSatelliteAlias(stripped) || resolveSatelliteAlias(raw);
     if (alias) scores.satellite += 90;
@@ -134,6 +153,8 @@ export function parseCommand(text = '') {
         query = stripped.replace(/^(a|an)\s+/i, '').trim();
     } else if (picked.intent === 'place' && place) {
         query = place.name;
+    } else if (picked.intent === 'safewalk' || picked.intent === 'checkin' || picked.intent === 'evacuate') {
+        query = stripped;
     }
 
     const options = picked.ambiguous
@@ -159,5 +180,6 @@ export function parseCommand(text = '') {
         highways,
         flight,
         noradId: alias || (isNoradCatalogNumber(stripped) ? stripped : null),
+        purpose: picked.intent === 'safewalk' ? extractSafetyPurpose(raw) : null,
     };
 }
