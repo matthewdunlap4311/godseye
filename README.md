@@ -24,12 +24,14 @@ I used **Codex** as a programming assistant for selected implementation tasks su
 ## Highlights
 
 - Fullscreen interactive 3D globe (CesiumJS)
+- Natural-language **SHOW ME** command box (`/` to focus): satellites, public cameras, flights, places, Safe Walk / I'm Safe / Get Me Out
 - Tactical HUD UI with real-time feed counters and UTC recording clock
 - Dynamic visual modes: Default, NVG, FLIR, CRT, Anime, God Mode
 - Live layers (toggleable):
-  - Aircraft (OpenSky, continuously updated)
-  - Satellites (CelesTrak + browser propagation)
-  - CCTV (municipal + curated global feeds)
+  - Aircraft (ADS-B.lol / airplanes.live union, OpenSky last-resort only)
+  - Satellites (CelesTrak GP **OMM JSON/CSV**, propagated in-browser with satellite.js `json2satrec`)
+  - CCTV (municipal + curated global public webcams; Houston TranStar / TxDOT catalogs)
+  - NASA GIBS Worldview-style imagery (fires + precipitation)
   - Global airport infrastructure layer (OurAirports large/medium/scheduled-service airports)
   - Seismic activity (USGS)
   - Global seismic-station network layer (IRIS FDSN station metadata, active network coverage)
@@ -88,9 +90,11 @@ If you want the full local/self-hosted experience, provide these keys in `script
   Shared encrypted runtime cache endpoint for slow-changing Godseye data
 - `VITE_GODSEYE_CACHE_SECRET`
   Client-side cache envelope secret used to encrypt/decrypt the shared RTDB cache payload
+- `VITE_TXDOT_EMBED_IMAGES` (optional, default off)
+  Set to `true` only after written TxDOT consent to embed TranStar/TxDOT camera JPEGs. Until then the UI flies to the camera and links the official viewer.
 
 If a key is missing, Godseye does not crash.
-It logs a browser console error stating that the key is missing and that the related data may or may not be available.
+It logs a browser console error stating that the key is missing and that the related data may or may not be available. NASA GIBS, CelesTrak, ADS-B mirrors, and the command box work without keys.
 
 ## Run Locally
 
@@ -164,10 +168,59 @@ src/
   workers/
 ```
 
+## SHOW ME command box
+
+Type natural language in the top-center box (or press `/`):
+
+- `show me the ISS` — alias → NORAD 25544, CelesTrak OMM, live SGP4 position, fly + inspector
+- `25544` — all-digit input is treated as a catalog number
+- `show me a traffic cam at 105 and 45` — Houston TranStar / TxDOT ITS cameras near I-45 & SH-105 (Conroe)
+- `cam in Tokyo` — public webcams / YouTube live webcams (YouTube needs `VITE_YOUTUBE_API_KEY`)
+- `show me flight UAL123` — locate by callsign or ICAO24 in the ADS-B feed and follow
+- `I'm going for a night run` — opens opt-in **Safe Walk** (does not start GPS until you confirm)
+- `I'm safe` — check-in; contacts are not notified until you tap send
+- `get me out` — nearest NOAA / FIRMS / USGS threat, danger zone, escape heading
+
+Ambiguous queries show a small type picker (satellite / camera / flight / place).
+
+## Personal safety (opt-in only)
+
+Safe Walk, I'm Safe, and Get Me Out are **fully opt-in**. Nothing records location until you turn Safe Walk on and grant browser Geolocation. GodsEye does not track anyone who did not turn this on themselves. There is no face recognition, no license-plate recognition, and no access to private/unsecured cameras.
+
+**Privacy by default:** during a normal session the GPS trail and contacts stay in **browser localStorage on this device**. Nothing is transmitted to a server or a contact while you are walking. Last-known location is shared **only** when you trigger an emergency — Get Me Out, a missed check-in, or an expired Safe Walk timer — and only with contacts or a share link you already chose.
+
+| Control | What it does |
+| --- | --- |
+| **Safe Walk** | Records *your* GPS trail on this device while the mode is on. You set an expected check-in time. Turn it off when you get home. The trail is not uploaded during the walk. |
+| **I'm Safe** | Marks you checked-in locally. You can tap SMS/email to tell contacts you are safe. That tap is yours; the app does not send the trail to a server for a routine check-in. |
+| **Get Me Out** | User-triggered emergency. Uses NOAA/NWS alerts, NASA FIRMS fires, and USGS quakes. Finds the nearest active threat, draws a danger zone, and suggests a route away (upwind / away from the hazard). Uses public OSRM if reachable, otherwise a geodesic heuristic. Optional Mapbox routing if `VITE_MAPBOX_ACCESS_TOKEN` is set. Last-known trail may then be published to a share link / contacts you already chose. 911 still requires you to tap Call. |
+
+**Emergency share:** if `VITE_FIREBASE_RTDB_URL` is configured you can reserve `#/safe/{id}` locally. That URL stays empty until an emergency trigger, then a snapshot is written to `safetyShares/{id}` (never includes your contact list). Without Firebase, emergency sharing is only the SMS/email links you tap. A missed/expired timer publishes the last-known trail to that reserved link so chosen contacts can open it.
+
+Owner actions: add Firebase if you want remote last-known pages after an emergency; otherwise local-only still works. Get Me Out does not require a routing key.
+
+## Traffic cameras and legal notes
+
+Houston TranStar and TxDOT ITS camera **locations** are catalogued (name, lat, lng) and proxied through `/api/cameras` because those agency hosts lack CORS.
+
+**Do not hotlink or frame TranStar/TxDOT snapshot images** unless TxDOT has given written consent. Their terms prohibit it. The shipped UI therefore:
+
+- flies the globe to the published camera
+- opens the object inspector with attribution
+- deep-links the official TranStar / TxDOT viewer
+- keeps image embed **off** unless `VITE_TXDOT_EMBED_IMAGES=true` (and the same flag on the server)
+
+Other cameras are **only** feeds intentionally published for public viewing: municipal 511 / Caltrans / TfL / Austin, curated WorldCams, and optional YouTube live webcams. Unsecured / private / Insecam-style cameras are forbidden and not implemented.
+
+## Aircraft data terms
+
+- OpenSky Network terms require a **written license** for operational or live-public use. GodsEye does not use OpenSky as the primary layer (browser CORS also blocks it). Treat any OpenSky fallback as non-operational.
+- ADS-B Exchange is **non-commercial only**. The live layer prefers ADS-B.lol / airplanes.live mirrors and a same-origin `/api/flights` relay.
+
 ## Data Sources (Public)
 
-- OpenSky Network (`/api/states/all`)
-- CelesTrak TLE sets
+- OpenSky Network (`/api/states/all`) — last-resort only; see license warning above
+- CelesTrak GP OMM (`gp.php?FORMAT=JSON` or `FORMAT=CSV`, ~2 hour cache; not TLE)
 - ADSB.lol mirror (`/v2/point`, keyless ADS-B stream mirror)
 - OurAirports global airports registry (`airports.csv`)
 - USGS Earthquake GeoJSON feeds
@@ -196,6 +249,8 @@ src/
 - Curated global no-go/restricted location dataset (publicly documented exclusion/protection zones)
 - IRIS FDSN event feed fallback (`service.iris.edu`)
 - NASA TV / ISS live stream
+- NASA GIBS WMTS (VIIRS thermal anomalies, IMERG precipitation)
+- Houston TranStar CCTV catalog + TxDOT ITS Houston district camera status list
 
 ## Military Activity Data Notes
 
@@ -205,19 +260,33 @@ src/
 
 ## Feed Resilience
 
-- Multi-source fallback is enabled for satellites (multiple CelesTrak groups + paginated TLE fallback API).
+- Multi-source fallback is enabled for satellites (CelesTrak GP OMM JSON, then CSV, then legacy TLE pages / bundled manifest).
 - Seismic ingest uses USGS feeds first and falls back to IRIS text feed parsing if USGS is unavailable.
 - CCTV ingest prioritizes live-capable streams/embeds; if a source only exposes still images, those are treated as fallback mode.
 - Each layer fails independently and surfaces `FEED OFFLINE` state without crashing other layers.
 
+## Vercel `/api` functions
+
+The Vite dev plugin and `server/` dispatcher expose the same routes locally. On Vercel, `api/[...path].js` adapts that dispatcher.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/cameras` | Houston TranStar + TxDOT HOU camera catalog (locations + official viewer URLs). Cached ~30 min. |
+| `GET /api/cameras/snapshot` | Agency JPEG proxy. **403 unless** `VITE_TXDOT_EMBED_IMAGES` / `TXDOT_EMBED_IMAGES` is true. |
+| `GET /api/flights?callsign=` / `?icao=` | ADS-B lookup for the command box |
+| Existing `/api/cctv/*`, `/api/flights`, `/api/radio/*`, `/api/health` | Unchanged |
+
+No new Vercel `/api` routes are required for Safe Walk / I'm Safe / Get Me Out (Geolocation and optional Firebase RTDB are client-side).
+
 ## Notes
 
-- This project is intentionally backend-free: no server, no database, no auth.
+- The globe still builds and runs with **no API keys**. Optional Vercel functions only help CORS-blocked agency catalogs and flight lookup.
 - Some feeds can intermittently fail due to CORS limits, region blocks, source downtime, or third-party rate limiting.
 - The app degrades gracefully and keeps other layers active when one source is unavailable.
 - Local secrets are loaded through `scripts/local-secrets.sh`, which is gitignored.
 - GitHub Actions builds use repository secrets for the same keyed integrations.
 - Without `VITE_GOOGLE_MAPS_3D_KEY` / `VITE_GOOGLE_MAPS_API_KEY`, the globe falls back to OSM 3D buildings where available.
+- Owner action: request written TxDOT consent before turning on camera image embed. Add `VITE_YOUTUBE_API_KEY` for live-webcam discovery. OpenSky operational use needs a written OpenSky license. Optional: set `VITE_FIREBASE_RTDB_URL` if `#/safe/{id}` should receive a last-known trail **after an emergency only**; Safe Walk stays local-only without it. Optional `VITE_MAPBOX_ACCESS_TOKEN` improves Get Me Out road snapping (OSRM heuristic works without it).
 
 ## Credits
 

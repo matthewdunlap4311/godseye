@@ -452,12 +452,14 @@ export default function MissionHud() {
     const hasMedia = Boolean(
         inspector &&
         !inspector.isVehicle &&
+        !inspector.embedBlocked &&
         (
             inspector.mediaEnabled ||
             inspector.type === 'cctv' ||
             inspector.type === 'traffic'
         )
     );
+    const hasOfficialLinkOnly = Boolean(inspector?.embedBlocked && (inspector.officialViewerUrl || inspector.detailsUrl));
 
     const handleTrackToggle = useCallback(() => {
         if (!inspector || !isTrackable) return;
@@ -922,6 +924,27 @@ DO NOT wrap the JSON in markdown code blocks like \`\`\`json. Return ONLY the ra
                                 </div>
                             ) : (
                                 <>
+                            {hasOfficialLinkOnly && (
+                                <div style={{ padding: '8px 10px 6px' }}>
+                                    <div className="rcp-media-toolbar">
+                                        <span className="rcp-media-status">OFFICIAL VIEWER</span>
+                                    </div>
+                                    <div className="rcp-media-fallback" style={{ textAlign: 'left', padding: '10px 12px', lineHeight: 1.45 }}>
+                                        {inspector.attribution || 'Agency camera. Image embed is disabled pending written TxDOT consent.'}
+                                    </div>
+                                    {(inspector.officialViewerUrl || inspector.detailsUrl) && (
+                                        <a
+                                            href={inspector.officialViewerUrl || inspector.detailsUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="rcp-action"
+                                            style={{ display: 'inline-block', marginTop: 8 }}
+                                        >
+                                            OPEN OFFICIAL VIEWER
+                                        </a>
+                                    )}
+                                </div>
+                            )}
                             {hasMedia && (
                                 <div style={{ padding: '8px 10px 6px' }}>
                                     <div className="rcp-media-toolbar">

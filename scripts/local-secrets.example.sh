@@ -11,3 +11,9 @@ export VITE_GUARDIAN_API_KEY=""
 export VITE_AISSTREAM_API_KEY=""
 export VITE_FIREBASE_RTDB_URL=""
 export VITE_GODSEYE_CACHE_SECRET=""
+
+# TxDOT / Houston TranStar camera image embed. Default OFF.
+# Their terms prohibit hotlinking or framing snapshots without written consent.
+# Leave this empty/false unless TxDOT has granted permission, then set to "true".
+export VITE_TXDOT_EMBED_IMAGES=""
+export TXDOT_EMBED_IMAGES="${VITE_TXDOT_EMBED_IMAGES:-}"

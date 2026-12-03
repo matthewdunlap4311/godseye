@@ -4,6 +4,7 @@ import { handleCctvFrame, handleCctvSources, handleCctvHealth } from './routes/c
 import { handleFlights } from './routes/flights.mjs';
 import { handleHealth } from './routes/health.mjs';
 import { handleRadioStations, handleRadioClick } from './routes/radio.mjs';
+import { handleAgencyCameras, handleAgencyCameraSnapshot } from './routes/agencyCameras.mjs';
 
 const FLOW_TILE_REGEX = /^\/api\/(?:traffic|tomtom)\/flow\/(\d+)\/(\d+)\/(\d+)\.pbf$/;
 
@@ -64,6 +65,18 @@ export async function dispatchApiRequest(req, res, next) {
   // Flights ADS-B
   if (pathname === '/api/flights') {
     await handleFlights(req, res, urlObj.searchParams);
+    return true;
+  }
+
+  // Houston TranStar / TxDOT camera catalogs (locations + official viewer links)
+  if (pathname === '/api/cameras') {
+    await handleAgencyCameras(req, res, urlObj.searchParams);
+    return true;
+  }
+
+  // Agency camera snapshots — gated; default OFF per TxDOT/TranStar terms
+  if (pathname === '/api/cameras/snapshot') {
+    await handleAgencyCameraSnapshot(req, res, urlObj.searchParams);
     return true;
   }
 

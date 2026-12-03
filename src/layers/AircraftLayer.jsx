@@ -1,3 +1,12 @@
+/**
+ * Live aircraft layer.
+ *
+ * Positions come from the ADS-B union (backend relay, ADS-B.lol, airplanes.live).
+ * OpenSky Network is CORS-blocked in browsers and its terms require a written
+ * license for operational / live-public use — it is not the primary feed.
+ * ADS-B Exchange is non-commercial only; do not treat this layer as a
+ * commercial aviation product.
+ */
 import React, { useEffect, useRef, useCallback } from 'react';
 import * as Cesium from 'cesium';
 import useStore from '../store/useStore';
@@ -709,6 +718,24 @@ export default function AircraftLayer({ viewer }) {
         updateData,
         viewer,
     ]);
+
+    const pendingFocus = useStore((s) => s.pendingFocus);
+    const setTrackedTarget = useStore((s) => s.setTrackedTarget);
+    const setTrackingView = useStore((s) => s.setTrackingView);
+    const clearPendingFocus = useStore((s) => s.clearPendingFocus);
+
+    useEffect(() => {
+        if (!pendingFocus || pendingFocus.type !== 'aircraft' || !pendingFocus.entityId) return;
+        const entity = viewer?.entities?.getById(pendingFocus.entityId);
+        if (!entity) return;
+        setTrackingView('CHASE');
+        setTrackedTarget({
+            entityId: pendingFocus.entityId,
+            type: 'aircraft',
+            label: entity.name || pendingFocus.icao24 || pendingFocus.entityId,
+        });
+        clearPendingFocus();
+    }, [pendingFocus, viewer, setTrackedTarget, setTrackingView, clearPendingFocus]);
 
     useEffect(
         () => () => {
