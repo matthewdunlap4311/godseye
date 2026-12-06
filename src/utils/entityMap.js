@@ -25,6 +25,7 @@ export const ENTITY_ID_PREFIX_LAYER_MAP = [
     ['solar-flare-', 'solarFlares'],
     ['weather-', 'weather'],
     ['air-quality-', 'airQuality'],
+    ['livecam-', 'liveWebcams'],
     ['cctv-', 'cctv'],
     ['traffic-', 'traffic'],
     ['mil-activity-', 'militaryActivity'],

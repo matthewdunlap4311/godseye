@@ -36,6 +36,7 @@ function createLayersState() {
         weather: createLayerState(),
         airQuality: createLayerState(),
         cctv: createLayerState(),
+        liveWebcams: { ...createLayerState(), enabled: true },
         traffic: createLayerState(),
         militaryActivity: createLayerState(),
         militaryBases: createLayerState(),
@@ -382,6 +383,10 @@ const useStore = create((set, get) => ({
     setRadioFilterTag: (tag) => set({ radioFilterTag: tag || 'all' }),
     setRadioTunerOpen: (open) => set({ radioTunerOpen: Boolean(open) }),
     toggleRadioTuner: () => set((state) => ({ radioTunerOpen: !state.radioTunerOpen })),
+
+    liveWebcamPlayer: null,
+    setLiveWebcamPlayer: (feed) => set({ liveWebcamPlayer: feed || null }),
+    clearLiveWebcamPlayer: () => set({ liveWebcamPlayer: null }),
 
     // Opt-in personal safety (off until the user turns it on)
     safety: createIdleState(),

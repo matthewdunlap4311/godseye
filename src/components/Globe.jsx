@@ -22,6 +22,7 @@ import SolarFlaresLayer from '../layers/SolarFlaresLayer';
 import WeatherLayer from '../layers/WeatherLayer';
 import AirQualityLayer from '../layers/AirQualityLayer';
 import CameraLayer from '../layers/CameraLayer';
+import PublicLiveWebcamLayer from '../layers/PublicLiveWebcamLayer';
 import AirspaceLayer from '../layers/AirspaceLayer';
 import TrafficLayer from '../layers/TrafficLayer';
 import MilitaryActivityLayer from '../layers/MilitaryActivityLayer';
@@ -139,6 +140,7 @@ const ENTITY_ID_PREFIX_LAYER_MAP = [
     ['solar-flare-', 'solarFlares'],
     ['weather-', 'weather'],
     ['air-quality-', 'airQuality'],
+    ['livecam-', 'liveWebcams'],
     ['cctv-', 'cctv'],
     ['vehicle-', 'traffic'],
     ['traffic-veh-', 'traffic'],
@@ -228,6 +230,8 @@ export default function Globe() {
     const setAutoRotating = useStore((s) => s.setAutoRotating);
     const inspector = useStore((s) => s.inspector);
     const setInspector = useStore((s) => s.setInspector);
+    const setLiveWebcamPlayer = useStore((s) => s.setLiveWebcamPlayer);
+    const clearLiveWebcamPlayer = useStore((s) => s.clearLiveWebcamPlayer);
     const setHoverInfo = useStore((s) => s.setHoverInfo);
     const clearHoverInfo = useStore((s) => s.clearHoverInfo);
     const trackedTarget = useStore((s) => s.trackedTarget);
@@ -797,6 +801,9 @@ export default function Globe() {
             if (parsed) {
                 clearHoverInfo();
                 setInspector(parsed);
+                if (parsed.type === 'liveWebcams' || parsed.feedKind === 'live-webcam') {
+                    setLiveWebcamPlayer(parsed);
+                }
                 if (parsed.isVehicle) {
                     ensureVehicleEntity(parsed, pickedObject.primitive?.position);
                     setTrackingView('CHASE');
@@ -810,6 +817,7 @@ export default function Globe() {
                 // Clicked on empty space, close inspector and release tracking
                 setInspector(null);
                 clearTrackedTarget();
+                clearLiveWebcamPlayer();
             }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
@@ -880,6 +888,8 @@ export default function Globe() {
         setAutoRotating,
         setHoverInfo,
         setInspector,
+        setLiveWebcamPlayer,
+        clearLiveWebcamPlayer,
         setCity3DActive,
         setTrackedTarget,
         setTrackingView,
@@ -1269,6 +1279,7 @@ export default function Globe() {
                     <WeatherLayer viewer={viewerRef.current} />
                     <AirQualityLayer viewer={viewerRef.current} />
                     <CameraLayer viewer={viewerRef.current} />
+                    <PublicLiveWebcamLayer viewer={viewerRef.current} />
                     <TrafficLayer viewer={viewerRef.current} />
                     <MilitaryActivityLayer viewer={viewerRef.current} />
                     <MilitaryBasesLayer viewer={viewerRef.current} />

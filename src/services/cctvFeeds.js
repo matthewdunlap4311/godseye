@@ -55,7 +55,7 @@ export function isHlsStreamUrl(url) {
 }
 
 export function isYoutubeEmbedUrl(url) {
-    return /(?:youtube\.com\/embed\/|youtube\.com\/watch\?v=|youtu\.be\/)/i.test(String(url || ''));
+    return /(?:youtube(?:-nocookie)?\.com\/embed\/|youtube\.com\/watch\?v=|youtu\.be\/)/i.test(String(url || ''));
 }
 
 export function isRefreshOnlyCameraFeed(feed) {

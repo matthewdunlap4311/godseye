@@ -136,6 +136,9 @@ export function parseTxdotCatalog(payload, districtCode = 'HOU') {
 
 export function applyCameraEmbedPolicy(feed) {
     if (!feed) return feed;
+    if (feed.feedKind === 'live-webcam' || feed.layerType === 'liveWebcams') {
+        return feed;
+    }
     const embed = shouldEmbedCameraImage(feed);
     if (!embed) {
         return {

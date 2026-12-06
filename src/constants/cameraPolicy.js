@@ -32,6 +32,11 @@ export const PUBLIC_CAMERA_PROVIDERS = new Set([
     'worldcams',
     'youtube live',
     'public webcam',
+    'earthcam',
+    'usgs',
+    'nasa',
+    'monterey bay aquarium',
+    'explore.org',
 ]);
 
 export function isAgencyImageEmbedEnabled() {

@@ -338,7 +338,7 @@ function formatEmbedVideoUrl(url, { isExpanded = false } = {}) {
     if (!url) return '';
     try {
         const lower = String(url).toLowerCase();
-        if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+        if (lower.includes('youtube.com') || lower.includes('youtube-nocookie.com') || lower.includes('youtu.be')) {
             const parsed = new URL(url);
             parsed.searchParams.set('autoplay', '1');
             parsed.searchParams.set('mute', isExpanded ? '0' : '1');
