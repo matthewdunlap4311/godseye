@@ -26,6 +26,22 @@ describe('commandParser', () => {
         expect(parsed.place?.name).toBe('Tokyo');
     });
 
+    it('parses live cams in Tokyo as a camera query', () => {
+        const parsed = parseCommand('show me live cams in Tokyo');
+        expect(parsed.intent).toBe('camera');
+        expect(parsed.place?.name).toBe('Tokyo');
+    });
+
+    it('parses beach cams as a camera query', () => {
+        const parsed = parseCommand('show me beach cams');
+        expect(parsed.intent).toBe('camera');
+    });
+
+    it('parses Times Square as a live-webcam landmark', () => {
+        const parsed = parseCommand('show me Times Square');
+        expect(parsed.intent).toBe('camera');
+    });
+
     it('parses flight UAL123', () => {
         const parsed = parseCommand('show me flight UAL123');
         expect(parsed.intent).toBe('flight');

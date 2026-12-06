@@ -12,6 +12,7 @@ describe('entityMap utilities', () => {
             expect(prefixes).toContain('satellite-');
             expect(prefixes).toContain('seismic-');
             expect(prefixes).toContain('airport-');
+            expect(prefixes).toContain('livecam-');
         });
 
         it('has no duplicate prefixes', () => {
@@ -36,6 +37,10 @@ describe('entityMap utilities', () => {
 
         it('returns airQuality for air-quality entity IDs', () => {
             expect(inferLayerTypeFromEntityId('air-quality-station1')).toBe('airQuality');
+        });
+
+        it('returns liveWebcams for livecam entity IDs', () => {
+            expect(inferLayerTypeFromEntityId('livecam-times-square')).toBe('liveWebcams');
         });
 
         it('returns unknown for unknown entity IDs', () => {

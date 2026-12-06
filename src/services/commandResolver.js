@@ -5,13 +5,19 @@ import { resolvePublicCameras } from './publicCameras';
 import { resolveFlight, buildFlightInspector } from './flightLookup';
 import { applyCameraEmbedPolicy } from './agencyCameras';
 import { flyToLonLat, inspectAndMaybeTrack, enableLayer, buildCameraInspector } from './globeNavigate';
+import {
+    buildLiveWebcamInspector,
+    isAgencyTrafficCameraQuery,
+    matchLiveWebcams,
+    searchYouTubeLiveWebcams,
+} from './publicLiveWebcams';
+import useStore from '../store/useStore';
 import { handleSafetyCommand } from './safetyCommand';
 import {
     beginSafeWalk,
     markMyselfSafe,
     runGetMeOut,
 } from './safetyActions';
-import useStore from '../store/useStore';
 
 function wait(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,6 +61,37 @@ async function resolveSatelliteTarget(parsed) {
 }
 
 async function resolveCameraTarget(parsed, context) {
+    const trafficQuery = isAgencyTrafficCameraQuery(parsed);
+    let live = trafficQuery ? [] : matchLiveWebcams(parsed);
+    if (!trafficQuery && parsed.place?.name) {
+        const youtube = await searchYouTubeLiveWebcams(parsed.place.name, parsed.place);
+        const seen = new Set(live.map((cam) => cam.id));
+        for (const feed of youtube) {
+            if (feed && !seen.has(feed.id)) {
+                live.push(feed);
+                seen.add(feed.id);
+            }
+        }
+    }
+
+    if (live.length && !trafficQuery) {
+        const best = live[0];
+        if (live.length > 1 && (parsed.place || extractCategory(parsed))) {
+            return {
+                ok: true,
+                kind: 'camera-picker',
+                cameras: live.slice(0, 8),
+                message: 'Several public live webcams match. Pick one.',
+            };
+        }
+        return {
+            ok: true,
+            kind: best.feedKind === 'live-webcam' ? 'live-webcam' : 'camera',
+            camera: best,
+            cameras: live,
+        };
+    }
+
     const result = await resolvePublicCameras(parsed, { layerFeeds: context.cctvFeeds });
     const cameras = (result.cameras || []).map(applyCameraEmbedPolicy);
     if (!cameras.length) {
@@ -73,7 +110,13 @@ async function resolveCameraTarget(parsed, context) {
             };
         }
     }
-    return { ok: true, kind: 'camera', camera: best, cameras };
+    const kind = best.feedKind === 'live-webcam' ? 'live-webcam' : 'camera';
+    return { ok: true, kind, camera: best, cameras };
+}
+
+function extractCategory(parsed) {
+    const text = `${parsed.query || ''} ${parsed.raw || ''}`.toLowerCase();
+    return /\b(beach|ski|zoo|aquarium|volcano|airport|park|skyline|port)\b/.test(text);
 }
 
 async function resolveFlightTarget(parsed, context) {
@@ -144,6 +187,15 @@ export async function flyResolvedTarget(viewer, result) {
             noradId: result.record.id,
         });
         await waitForEntity(viewer, result.inspector._entityId, 6000);
+        return;
+    }
+
+    if (result.kind === 'live-webcam') {
+        enableLayer('liveWebcams');
+        const cam = result.camera;
+        await flyToLonLat(viewer, Number(cam.lng), Number(cam.lat), 2800, { pitch: -35, duration: 2 });
+        inspectAndMaybeTrack(buildLiveWebcamInspector(cam), { follow: false });
+        useStore.getState().setLiveWebcamPlayer?.(cam);
         return;
     }
 
@@ -228,6 +280,9 @@ export async function runCommand(text, { viewer, forcedIntent } = {}) {
     await applySafetyResult(result);
     if (result.ok && result.kind !== 'camera-picker' && viewer) {
         await flyResolvedTarget(viewer, result);
+    }
+    if (result.ok && result.kind === 'live-webcam' && !viewer) {
+        useStore.getState().setLiveWebcamPlayer?.(result.camera);
     }
     return { parsed, result };
 }

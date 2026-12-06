@@ -7,9 +7,8 @@
  */
 import { WORLDCAMS_FEEDS } from '../constants/worldcamsFeeds';
 import { isForbiddenCameraSource } from '../constants/cameraPolicy';
-import { getRuntimeKey } from '../utils/runtimeEnv';
-import { fetchJsonWithPolicy } from '../utils/network';
 import { loadHoustonCameraCatalog, scoreCameraMatch } from './agencyCameras';
+import { getPublicLiveWebcams, searchYouTubeLiveWebcams } from './publicLiveWebcams';
 
 function haversineKm(a, b) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -31,53 +30,16 @@ function normalizeWorldcam(feed) {
     };
 }
 
-async function searchYouTubeLiveForPlace(placeName) {
-    const youtubeApiKey = getRuntimeKey('VITE_YOUTUBE_API_KEY', ' YouTube live CCTV discovery');
-    if (!youtubeApiKey || !placeName) return [];
-    try {
-        const params = new URLSearchParams({
-            part: 'snippet',
-            q: `live webcam ${placeName}`,
-            type: 'video',
-            eventType: 'live',
-            maxResults: '8',
-            order: 'viewCount',
-            key: youtubeApiKey,
-        });
-        const payload = await fetchJsonWithPolicy(`https://www.googleapis.com/youtube/v3/search?${params}`, {
-            timeoutMs: 8000,
-            retries: 1,
-            circuitKey: `cameras:youtube:${placeName}`,
-        });
-        const items = Array.isArray(payload?.items) ? payload.items : [];
-        return items.map((item) => {
-            const videoId = item.id?.videoId;
-            if (!videoId) return null;
-            return {
-                id: `yt-live-${videoId}`,
-                name: item.snippet?.title || `Live webcam ${placeName}`,
-                city: placeName,
-                provider: 'YouTube Live',
-                mediaType: 'embed',
-                mediaEnabled: true,
-                isLive: true,
-                publicPublished: true,
-                videoUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0`,
-                fallbackUrl: `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`,
-                detailsUrl: `https://www.youtube.com/watch?v=${videoId}`,
-                officialViewerUrl: `https://www.youtube.com/watch?v=${videoId}`,
-            };
-        }).filter(Boolean);
-    } catch {
-        return [];
-    }
+async function searchYouTubeLiveForPlace(placeName, place = null) {
+    return searchYouTubeLiveWebcams(placeName, place);
 }
 
 export async function collectPublicCameras({ layerFeeds = [] } = {}) {
     const agency = await loadHoustonCameraCatalog();
     const world = (WORLDCAMS_FEEDS || []).map(normalizeWorldcam);
+    const curatedLive = getPublicLiveWebcams();
     const live = Array.isArray(layerFeeds) ? layerFeeds : [];
-    const merged = [...agency, ...live, ...world].filter((feed) => (
+    const merged = [...curatedLive, ...agency, ...live, ...world].filter((feed) => (
         feed &&
         Number.isFinite(Number(feed.lat)) &&
         Number.isFinite(Number(feed.lng)) &&
@@ -120,12 +82,7 @@ export async function resolvePublicCameras(parsed, { layerFeeds = [] } = {}) {
 
     let youtube = [];
     if (place?.name) {
-        youtube = await searchYouTubeLiveForPlace(place.name);
-        youtube = youtube.map((feed) => ({
-            ...feed,
-            lat: place.latitude + (Math.random() - 0.5) * 0.04,
-            lng: place.longitude + (Math.random() - 0.5) * 0.04,
-        }));
+        youtube = await searchYouTubeLiveForPlace(place.name, place);
     }
 
     const rankedFeeds = scored.map((row) => row.feed);

@@ -13,6 +13,7 @@ describe('dataSources constants', () => {
             expect(LAYER_DEFS.seismic).toBeDefined();
             expect(LAYER_DEFS.airports).toBeDefined();
             expect(LAYER_DEFS.cctv).toBeDefined();
+            expect(LAYER_DEFS.liveWebcams).toBeDefined();
         });
 
         it('has color and icon for each layer', () => {

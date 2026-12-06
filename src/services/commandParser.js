@@ -1,5 +1,6 @@
 import { ALL_CITIES } from '../constants/cities';
 import { isNoradCatalogNumber, resolveSatelliteAlias } from '../constants/satelliteAliases';
+import { queryMatchesLiveWebcamLandmark } from './publicLiveWebcams';
 
 const SHOW_PREFIX = /^(show\s+me|find|locate|track|go\s+to|fly\s+to|open|where\s+is|what'?s)\s+/i;
 const SAT_HINT = /\b(sat(?:ellite)?s?|norad|celestrak|starlink|hubble|tiangong|goes|orbital|space\s*station)\b/i;
@@ -104,6 +105,7 @@ function scoreIntents({ raw, stripped, place, flight, highways }) {
     if (SAT_HINT.test(raw) || SAT_HINT.test(stripped)) scores.satellite += 55;
 
     if (CAM_HINT.test(raw)) scores.camera += 70;
+    if (queryMatchesLiveWebcamLandmark(raw) || queryMatchesLiveWebcamLandmark(stripped)) scores.camera += 80;
     if (/\btraffic\b/i.test(raw) && CAM_HINT.test(raw)) scores.camera += 15;
     if (highways.length >= 2) scores.camera += 45;
     if (highways.length === 1 && CAM_HINT.test(raw)) scores.camera += 20;

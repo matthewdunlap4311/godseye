@@ -24,13 +24,14 @@ I used **Codex** as a programming assistant for selected implementation tasks su
 ## Highlights
 
 - Fullscreen interactive 3D globe (CesiumJS)
-- Natural-language **SHOW ME** command box (`/` to focus): satellites, public cameras, flights, places, Safe Walk / I'm Safe / Get Me Out
+- Natural-language **SHOW ME** command box (`/` to focus): satellites, public cameras, **live webcams**, flights, places, Safe Walk / I'm Safe / Get Me Out
 - Tactical HUD UI with real-time feed counters and UTC recording clock
 - Dynamic visual modes: Default, NVG, FLIR, CRT, Anime, God Mode
 - Live layers (toggleable):
   - Aircraft (ADS-B.lol / airplanes.live union, OpenSky last-resort only)
   - Satellites (CelesTrak GP **OMM JSON/CSV**, propagated in-browser with satellite.js `json2satrec`)
   - CCTV (municipal + curated global public webcams; Houston TranStar / TxDOT catalogs)
+  - Live webcams (curated owner-published YouTube lives, keyless youtube-nocookie embeds)
   - NASA GIBS Worldview-style imagery (fires + precipitation)
   - Global airport infrastructure layer (OurAirports large/medium/scheduled-service airports)
   - Seismic activity (USGS)
@@ -175,7 +176,10 @@ Type natural language in the top-center box (or press `/`):
 - `show me the ISS` — alias → NORAD 25544, CelesTrak OMM, live SGP4 position, fly + inspector
 - `25544` — all-digit input is treated as a catalog number
 - `show me a traffic cam at 105 and 45` — Houston TranStar / TxDOT ITS cameras near I-45 & SH-105 (Conroe)
-- `cam in Tokyo` — public webcams / YouTube live webcams (YouTube needs `VITE_YOUTUBE_API_KEY`)
+- `show me live cams in Tokyo` — curated public YouTube live webcams (Shibuya, etc.). No API key required.
+- `show me beach cams` — beach-category lives (Galveston, Coney Island, Waikoloa, …)
+- `show me Times Square` — landmark live webcam + in-app youtube-nocookie player
+- `cam in Tokyo` — public webcams / optional YouTube Data API search if `VITE_YOUTUBE_API_KEY` is set
 - `show me flight UAL123` — locate by callsign or ICAO24 in the ADS-B feed and follow
 - `I'm going for a night run` — opens opt-in **Safe Walk** (does not start GPS until you confirm)
 - `I'm safe` — check-in; contacts are not notified until you tap send
@@ -209,6 +213,10 @@ Houston TranStar and TxDOT ITS camera **locations** are catalogued (name, lat, l
 - opens the object inspector with attribution
 - deep-links the official TranStar / TxDOT viewer
 - keeps image embed **off** unless `VITE_TXDOT_EMBED_IMAGES=true` (and the same flag on the server)
+
+**Live webcams** are a separate curated catalog (`src/data/publicLiveWebcams.json`) of owner-published YouTube live streams (EarthCam destination cams, USGS volcano observatories, NASA, Monterey Bay Aquarium, explore.org park cams, FNN Shibuya, ABC13 Houston/Galveston, SeeJH Jackson Hole, WebCam.NL Amsterdam, FOX 5 NYC). Each entry was checked keyless via YouTube oEmbed (HTTP 200 + iframe). Markers sit on the globe; click opens an in-app `youtube-nocookie` player with source attribution and a link to the original page. Channel-wide `live_stream?channel=` embeds are used only when a channel is a single dedicated live; multi-cam owners keep location-specific video IDs.
+
+Optional: set `VITE_YOUTUBE_API_KEY` to search YouTube for additional public live webcams from SHOW ME. The built-in catalog works fully without that key.
 
 Other cameras are **only** feeds intentionally published for public viewing: municipal 511 / Caltrans / TfL / Austin, curated WorldCams, and optional YouTube live webcams. Unsecured / private / Insecam-style cameras are forbidden and not implemented.
 
@@ -286,7 +294,7 @@ No new Vercel `/api` routes are required for Safe Walk / I'm Safe / Get Me Out (
 - Local secrets are loaded through `scripts/local-secrets.sh`, which is gitignored.
 - GitHub Actions builds use repository secrets for the same keyed integrations.
 - Without `VITE_GOOGLE_MAPS_3D_KEY` / `VITE_GOOGLE_MAPS_API_KEY`, the globe falls back to OSM 3D buildings where available.
-- Owner action: request written TxDOT consent before turning on camera image embed. Add `VITE_YOUTUBE_API_KEY` for live-webcam discovery. OpenSky operational use needs a written OpenSky license. Optional: set `VITE_FIREBASE_RTDB_URL` if `#/safe/{id}` should receive a last-known trail **after an emergency only**; Safe Walk stays local-only without it. Optional `VITE_MAPBOX_ACCESS_TOKEN` improves Get Me Out road snapping (OSRM heuristic works without it).
+- Owner action: request written TxDOT consent before turning on camera image embed. Optional `VITE_YOUTUBE_API_KEY` adds live-webcam search on top of the keyless curated catalog. OpenSky operational use needs a written OpenSky license. Optional: set `VITE_FIREBASE_RTDB_URL` if `#/safe/{id}` should receive a last-known trail **after an emergency only**; Safe Walk stays local-only without it. Optional `VITE_MAPBOX_ACCESS_TOKEN` improves Get Me Out road snapping (OSRM heuristic works without it).
 
 ## Credits
 

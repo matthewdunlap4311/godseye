@@ -3,8 +3,9 @@ import useStore from '../store/useStore';
 import { runCommand } from '../services/commandResolver';
 import { applyCameraEmbedPolicy } from '../services/agencyCameras';
 import { buildCameraInspector, inspectAndMaybeTrack, flyToLonLat, enableLayer } from '../services/globeNavigate';
+import { buildLiveWebcamInspector } from '../services/publicLiveWebcams';
 
-const PLACEHOLDER = 'show me the ISS · I\'m going for a night run · I\'m safe · get me out';
+const PLACEHOLDER = 'show me live cams in Tokyo · beach cams · Times Square · the ISS';
 
 export default function CommandBox() {
     const viewer = useStore((s) => s.viewerRef);
@@ -50,7 +51,7 @@ export default function CommandBox() {
                 setMessage(`${result.record.name} · NORAD ${result.record.id}`);
             } else if (result.kind === 'flight') {
                 setMessage(`${result.flight.callsign} · ${result.source}`);
-            } else if (result.kind === 'camera') {
+            } else if (result.kind === 'camera' || result.kind === 'live-webcam') {
                 setMessage(result.camera.name);
             } else if (result.kind === 'place') {
                 setMessage(result.place.name);
@@ -96,12 +97,18 @@ export default function CommandBox() {
     };
 
     const chooseCamera = async (camera) => {
-        const feed = applyCameraEmbedPolicy(camera);
-        enableLayer('cctv');
+        const isLive = camera?.feedKind === 'live-webcam' || camera?.layerType === 'liveWebcams';
+        const feed = isLive ? camera : applyCameraEmbedPolicy(camera);
+        enableLayer(isLive ? 'liveWebcams' : 'cctv');
         if (viewer && !viewer.isDestroyed()) {
-            await flyToLonLat(viewer, Number(feed.lng), Number(feed.lat), 2400, { pitch: -35, duration: 1.6 });
+            await flyToLonLat(viewer, Number(feed.lng), Number(feed.lat), isLive ? 2800 : 2400, { pitch: -35, duration: 1.6 });
         }
-        inspectAndMaybeTrack(buildCameraInspector(feed), { follow: false });
+        if (isLive) {
+            inspectAndMaybeTrack(buildLiveWebcamInspector(feed), { follow: false });
+            useStore.getState().setLiveWebcamPlayer?.(feed);
+        } else {
+            inspectAndMaybeTrack(buildCameraInspector(feed), { follow: false });
+        }
         setStatus('done');
         setMessage(feed.name);
         setPicker([]);

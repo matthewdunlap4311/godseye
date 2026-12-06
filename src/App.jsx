@@ -12,6 +12,7 @@ import SysTerminal from './components/SysTerminal';
 import WebcamDock from './components/WebcamDock';
 import RadioTuner from './components/RadioTuner';
 import CommandBox from './components/CommandBox';
+import LiveWebcamPlayer from './components/LiveWebcamPlayer';
 import SafetyPanel from './components/SafetyPanel';
 import SafetyController from './components/SafetyController';
 import SafetyShareView from './components/SafetyShareView';
@@ -29,6 +30,7 @@ export default function App() {
     const enableSurveillanceLayers = useStore((s) => s.enableSurveillanceLayers);
     const clearInspector = useStore((s) => s.clearInspector);
     const clearTrackedTarget = useStore((s) => s.clearTrackedTarget);
+    const clearLiveWebcamPlayer = useStore((s) => s.clearLiveWebcamPlayer);
     const toggleFocusMode = useStore((s) => s.toggleFocusMode);
     const focusHideEntities = useStore((s) => s.focusHideEntities);
     const setFocusHideEntities = useStore((s) => s.setFocusHideEntities);
@@ -86,12 +88,13 @@ export default function App() {
             if (e.key === 'Escape') {
                 clearInspector();
                 clearTrackedTarget();
+                clearLiveWebcamPlayer();
             }
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activeShader, setShader, setAppIsActive, enableAllLayers, enableSurveillanceLayers, clearInspector, clearTrackedTarget, toggleFocusMode, focusHideEntities, setFocusHideEntities]);
+    }, [activeShader, setShader, setAppIsActive, enableAllLayers, enableSurveillanceLayers, clearInspector, clearTrackedTarget, clearLiveWebcamPlayer, toggleFocusMode, focusHideEntities, setFocusHideEntities]);
 
     const getGlobeModeClass = () => {
         switch (activeShader) {
@@ -139,6 +142,9 @@ export default function App() {
             </RenderBoundary>
             <RenderBoundary name="command-box">
                 <CommandBox />
+            </RenderBoundary>
+            <RenderBoundary name="live-webcam-player">
+                <LiveWebcamPlayer />
             </RenderBoundary>
             <RenderBoundary name="safety-panel">
                 <SafetyPanel />
